@@ -6,7 +6,7 @@ import { collect } from './collecting';
 import { checkSoundness } from './soundness';
 import { buildEquations, kleene } from './equations';
 import { abstractStates } from './states';
-import { EXAMPLES, example } from './examples';
+import { BASIC_EXAMPLES as EXAMPLES, example } from './examples';
 import { IntervalDomain as I, type Interval, showInterval } from './domains/interval';
 import { alphaOf } from './domains';
 

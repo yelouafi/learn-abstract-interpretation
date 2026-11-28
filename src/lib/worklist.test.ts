@@ -8,7 +8,7 @@ import { buildEquations, kleene } from './equations';
 import { buildCfg, dfs, showEdge, showWto, weakTopologicalOrder, ENTRY } from './cfg';
 import { worklistSolve } from './worklist';
 import { abstractStates, concreteStates } from './states';
-import { EXAMPLES, example } from './examples';
+import { BASIC_EXAMPLES as EXAMPLES, example } from './examples';
 import { SignDomain } from './domains/sign';
 import { Signs8Domain } from './domains/signs8';
 import { ParityDomain } from './domains/parity';

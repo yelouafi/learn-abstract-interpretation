@@ -38,11 +38,13 @@ const KIND_LABEL: Record<Unknown<unknown>['kind'], string> = {
   entry: 'program start',
   after: 'after statement',
   head: 'loop head',
+  fentry: 'function entry',
   exit: 'after if/while',
 };
 export const kindLabel = (k: Unknown<unknown>['kind']) => KIND_LABEL[k];
 
 export function buildEquations<S>(p: Program, L: StateLattice<S>): Unknown<S>[] {
+  if (p.funs.length) throw new Error('the equations of chapter 5 do not cover functions (see chapter 8)');
   const names = new Map<string, string>([[ENTRY, 'X0']]);
   programPoints(p).forEach((pt, i) => names.set(pt.key, `X${i + 1}`));
   const name = (k: string) => names.get(k)!;
@@ -69,6 +71,7 @@ export function buildEquations<S>(p: Program, L: StateLattice<S>): Unknown<S>[] 
         add(k, s.line, 'after', `⟦${s.name} = ${showExpr(s.expr)}⟧ ${inp.text}`, (X) => L.assign(inp.f(X), s.name, s.expr));
         return ref(k);
       }
+      case 'call': throw new Error('the equations of chapter 5 do not cover function calls (see chapter 8)');
       case 'assert': {
         const k = pointKey('after', s.id);
         add(k, s.line, 'after', `[${showCond(s.cond)}] ${inp.text}`, (X) => L.filter(inp.f(X), s.cond));

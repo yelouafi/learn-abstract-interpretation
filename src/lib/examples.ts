@@ -221,7 +221,118 @@ if (x > 0 && y > 0) {
 }
 `,
   },
+  // ---- functions (chapter 8) ----
+  {
+    id: 'abs-fun',
+    title: 'A function: absolute value',
+    code: `fun abs(x) {
+  if (x < 0) {
+    y = -x;
+  } else {
+    y = x;
+  }
+  return y;
+}
+n = input();
+m = abs(n);
+k = m + 1;
+q = 100 / k;      // safe: k is positive
+`,
+  },
+  {
+    id: 'dec-calls',
+    title: 'One function, two calls',
+    code: `fun dec(x) {
+  y = x - 1;
+  return y;
+}
+a = dec(10);
+b = dec(-5);
+assert(a > 0);
+`,
+  },
+  {
+    id: 'twice',
+    title: 'A call inside a function',
+    code: `fun dec(x) {
+  y = x - 1;
+  return y;
+}
+fun twice(x) {
+  t = dec(x);
+  u = dec(t);
+  return u;
+}
+a = twice(10);
+b = twice(-10);
+assert(a > 0);
+`,
+  },
+  {
+    id: 'fact',
+    title: 'Recursion: factorial',
+    code: `fun fact(n) {
+  if (n <= 1) {
+    r = 1;
+  } else {
+    m = fact(n - 1);
+    r = n * m;
+  }
+  return r;
+}
+k = input();
+f = fact(k);
+assert(f > 0);
+`,
+  },
+  {
+    id: 'call-in-loop',
+    title: 'A call inside a loop',
+    code: `fun inc(x) {
+  y = x + 1;
+  return y;
+}
+i = 0;
+while (i < 10) {
+  i = inc(i);
+}
+assert(i == 10);
+`,
+  },
+  {
+    id: 'blowup',
+    title: 'Calls that double',
+    code: `fun f4(x) {
+  y = x + 1;
+  return y;
+}
+fun f3(x) {
+  a = f4(x);
+  b = f4(x);
+  c = a + b;
+  return c;
+}
+fun f2(x) {
+  a = f3(x);
+  b = f3(x);
+  c = a + b;
+  return c;
+}
+fun f1(x) {
+  a = f2(x);
+  b = f2(x);
+  c = a + b;
+  return c;
+}
+z = f1(0);
+assert(z == 8);
+`,
+  },
 ];
+
+/** The examples without functions, for the widgets of chapters 2 to 7 that don't handle calls. */
+export const hasFunctions = (e: Example) => /^fun /m.test(e.code);
+export const BASIC_EXAMPLES = EXAMPLES.filter((e) => !hasFunctions(e));
 
 export function example(id: string): Example {
   const e = EXAMPLES.find((x) => x.id === id);

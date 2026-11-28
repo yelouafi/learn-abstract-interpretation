@@ -3,7 +3,7 @@ layout: ../layouts/Page.astro
 title: The Tiny language
 ---
 
-Tiny is the language analyzed throughout this course. It is deliberately small: integers, arithmetic, `if`, `while` and `assert`. That is just enough to have every difficulty of real analysis (branches, loops, unknown inputs) and nothing else.
+Tiny is the language analyzed throughout this course. It is deliberately small: integers, arithmetic, `if`, `while` and `assert`, and from [chapter 8](../chapters/08-procedures/) on, functions. That is just enough to have every difficulty of real analysis (branches, loops, unknown inputs, calls) and nothing else.
 
 ## Example
 
@@ -22,11 +22,30 @@ if (n > 0) {
 }
 ```
 
+A program with a function:
+
+```
+fun abs(x) {
+  if (x < 0) {
+    y = -x;
+  } else {
+    y = x;
+  }
+  return y;
+}
+n = input();
+m = abs(n);
+```
+
 ## Grammar
 
 ```
-program := stmt*
+program := (fundecl | stmt)*
+fundecl := 'fun' IDENT '(' params? ')' '{' stmt* 'return' expr ';' '}'
+params  := IDENT (',' IDENT)*
+
 stmt    := IDENT '=' expr ';'
+         | IDENT '=' IDENT '(' args? ')' ';'                  // a call
          | 'if' '(' cond ')' block ('else' (block | if-stmt))?
          | 'while' '(' cond ')' block
          | 'assert' '(' cond ')' ';'
@@ -40,6 +59,7 @@ CMP     := '<' | '<=' | '>' | '>=' | '==' | '!='
 expr    := term (('+' | '-') term)*
 term    := unary (('*' | '/') unary)*
 unary   := '-' unary | NUMBER | IDENT | 'input' '(' ')' | '(' expr ')'
+args    := expr (',' expr)*
 ```
 
 Comments are `// …` to the end of the line, or `/* … */`.
@@ -47,7 +67,8 @@ Comments are `// …` to the end of the line, or `/* … */`.
 ## Semantics
 
 - **Values** are unbounded integers. There is no overflow.
-- **Variables** are global and all start at `0`.
+- **Variables** of the main program all start at `0`.
+- **Functions** are declared at the top level, before or after their use. A function only sees its parameters and its own local variables, which start at `0` on every call; it can't read or change the caller's variables. So a call has no effect except assigning its result. A call is always the whole right-hand side of an assignment (`y = f(x);`, not `y = f(x) + 1;`), and `return` is always the last statement of a function. Functions may be recursive.
 - **`input()`** returns an arbitrary integer. When running a program, the playground lets you choose the values; when analyzing, they are unknown.
 - **Division** truncates toward zero (`-7 / 2` is `-3`). Dividing by zero is a runtime error that stops the program.
 - **`assert(c)`** stops the program with an error if `c` is false.
@@ -62,6 +83,9 @@ States are observed at **program points**, shown at the end of the corresponding
 | after an assignment or `assert` | that line | the state right after the statement |
 | loop head | the `while` line | the state each time the condition is about to be tested |
 | after `if` / `while` | its closing `}` | the state once the whole statement is finished |
+| function entry | the `fun` line | the function's variables at the start of a call: the parameters, and the locals at `0` |
+| after a call | that line | the caller's state once the result is assigned |
+| before `return` | the `return` line | the function's variables when it returns |
 
 ## Source code
 
@@ -78,13 +102,13 @@ The code is [on GitHub](https://github.com/yelouafi/learn-abstract-interpretatio
 | [`src/lib/domains/signs8.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/signs8.ts) | value domain: the 8 extended signs |
 | [`src/lib/domains/interval.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/interval.ts) | value domain: intervals, with widening and narrowing |
 | [`src/lib/domains/parity.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/parity.ts) | value domain: parity (even / odd) |
-| [`src/lib/domains/zones.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/zones.ts) | abstract state: zones (difference-bound matrices), the relational domain of chapter 8 |
-| [`src/lib/domains/taint.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/taint.ts) | value domain: taint (clean or tainted), chapter 9 |
-| [`src/lib/domains/product.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/product.ts) | value domain: the product of two value domains, chapter 9 |
+| [`src/lib/domains/zones.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/zones.ts) | abstract state: zones (difference-bound matrices), the relational domain of chapter 9 |
+| [`src/lib/domains/taint.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/taint.ts) | value domain: taint (clean or tainted), chapter 10 |
+| [`src/lib/domains/product.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/product.ts) | value domain: the product of two value domains, chapter 10 |
 | [`src/lib/domains/index.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/index.ts) | the list of value domains, and the generic α |
 | [`src/lib/states.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/states.ts) | abstract states: one abstract value per variable, or concrete sets of states |
-| [`src/lib/disjunctive.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/disjunctive.ts) | abstract state: up to k cases read as “or”, chapter 9 |
-| [`src/lib/analyzer.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/analyzer.ts) | solver: the analyzer that walks the syntax tree (chapter 3) |
+| [`src/lib/disjunctive.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/disjunctive.ts) | abstract state: up to k cases read as “or”, chapter 10 |
+| [`src/lib/analyzer.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/analyzer.ts) | solver: the analyzer that walks the syntax tree (chapter 3), with inlining and summaries for calls (chapter 8) |
 | [`src/lib/equations.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/equations.ts) | solver: programs as equation systems, Kleene iteration (chapter 5) |
 | [`src/lib/cfg.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/cfg.ts) | control-flow graphs, depth-first search, weak topological order |
 | [`src/lib/worklist.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/worklist.ts) | solver: worklist and recursive (Bourdoncle) strategies (chapter 7) |

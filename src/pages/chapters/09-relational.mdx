@@ -1,6 +1,6 @@
 ---
 layout: ../../layouts/Chapter.astro
-slug: 08-relational
+slug: 09-relational
 ---
 import Insight from '../../components/Insight.astro';
 import Exercise from '../../components/Exercise.astro';
@@ -234,7 +234,7 @@ Zones express $x - y \le c$ but not $x + y \le c$. After `y = -x`, the relation 
 
 Each domain in the table contains the one above it: every interval constraint is a zone constraint, every zone constraint is an octagon constraint, and every octagon constraint is a linear inequality. So the analysis can only get more precise as you go down, and more expensive. Choosing a domain is a trade-off between precision and cost, decided by the properties you want to prove. Proving array accesses needs relations like $i < n$, so zones or octagons. Proving that an integer never overflows mostly needs bounds, so intervals with good widening.
 
-None of these domains can express a non-linear fact like $y = x^2$, or a non-convex one like $x \ne 0$ (two disjoint half-lines). Those need yet other domains, or a disjunction of several states (chapter 9).
+None of these domains can express a non-linear fact like $y = x^2$, or a non-convex one like $x \ne 0$ (two disjoint half-lines). Those need yet other domains, or a disjunction of several states (chapter 10).
 
 </Insight>
 
@@ -300,7 +300,7 @@ In *Countdown*, `x` starts at some input value $x_0$ and goes down by 1 while `y
 
 After $k$ iterations, $x = x_0 - k$ and $y = 2k$, so $y = 2(x_0 - x)$, that is $y + 2x - 2x_0 = 0$. The coefficient 2 rules out zones and octagons (their coefficients are $0$ and $\pm 1$). Polyhedra can express it, and so can the cheaper domain of **linear equalities** (Karr, 1976), which keeps only equations.
 
-The analyzer doesn't know $x_0$: it's overwritten. The usual trick is to add a *ghost variable*: `x0 = input(); x = x0;`. Then the relation is between program variables, and a polyhedra analysis finds it. Analyzers often add such ghost copies of the inputs automatically, to express summaries like "the result is the input plus two".
+The analyzer doesn't know $x_0$: it's overwritten. The usual trick is to add a *ghost variable*: `x0 = input(); x = x0;`. Then the relation is between program variables, and a polyhedra analysis finds it. Analyzers often add such ghost copies of the inputs automatically, to express summaries like "the result is the input plus two", the relational summaries that chapter 8 called for.
 
 </Fragment>
 </Exercise>

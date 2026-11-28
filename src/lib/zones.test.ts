@@ -4,7 +4,7 @@ import { collect } from './collecting';
 import { analyze, analyzeStates, type TraceStep } from './analyzer';
 import { buildCfg } from './cfg';
 import { worklistSolve } from './worklist';
-import { EXAMPLES, example } from './examples';
+import { BASIC_EXAMPLES as EXAMPLES, example } from './examples';
 import { IntervalDomain } from './domains/interval';
 import { close, zoneStates } from './domains/zones';
 

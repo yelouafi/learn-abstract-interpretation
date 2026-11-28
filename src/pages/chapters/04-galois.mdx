@@ -49,7 +49,7 @@ Here is the same analyzer with either domain. Switch the **Domain** picker on *C
 
 <Playground modes="signs,collect" domains="signs8,signs" example="countdown" examples="countdown,abs,product,copy,square,division" />
 
-With extended signs, both assertions are proved. In *Countdown*, the loop head now gets $0 \sqcup + = {\ge 0}$; the body gives $({\ge 0}) + (+) = +$, and joining with $0$ again gives $\ge 0$: stable, and `y >= 0` holds. *Copy then subtract* and *Squares* still fail. Their problem is lost relations between variables, which no per-variable domain can fix (chapter 8).
+With extended signs, both assertions are proved. In *Countdown*, the loop head now gets $0 \sqcup + = {\ge 0}$; the body gives $({\ge 0}) + (+) = +$, and joining with $0$ again gives $\ge 0$: stable, and `y >= 0` holds. *Copy then subtract* and *Squares* still fail. Their problem is lost relations between variables, which no per-variable domain can fix (chapter 9).
 
 ## What is an abstraction, exactly?
 
@@ -116,7 +116,7 @@ The general rule is easy to remember:
 
 Here $\gamma(\textit{Even}) \cap \gamma(\textit{Small}) = \{0, 2, 4, 6, 8\}$ has no name, so the domain fails. Add *SmallEven* and *SmallOdd* and it works again.
 
-This is not just a classroom curiosity. Real domains sometimes lack a best abstraction on purpose. The **polyhedra** domain (chapter 8) describes sets of points by linear inequalities, and a disc has no best polyhedral over-approximation: you can always add one more side. Analyzers built on such domains keep only γ and soundness ($f(\gamma(a)) \subseteq \gamma(f^\sharp(a))$). They give up "best", but remain correct. Cousot's book treats both styles; Galois connections are the comfortable case when you can have them.
+This is not just a classroom curiosity. Real domains sometimes lack a best abstraction on purpose. The **polyhedra** domain (chapter 9) describes sets of points by linear inequalities, and a disc has no best polyhedral over-approximation: you can always add one more side. Analyzers built on such domains keep only γ and soundness ($f(\gamma(a)) \subseteq \gamma(f^\sharp(a))$). They give up "best", but remain correct. Cousot's book treats both styles; Galois connections are the comfortable case when you can have them.
 
 ## Abstractions of abstractions
 

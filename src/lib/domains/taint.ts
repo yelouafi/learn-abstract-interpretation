@@ -1,4 +1,4 @@
-// Taint: does a value depend on the program's input? (chapter 9)
+// Taint: does a value depend on the program's input? (chapter 10)
 //
 //        tainted        some value derived from input()
 //           |
@@ -10,7 +10,7 @@
 // It abstracts an *instrumented* semantics in which every value carries a label,
 // "came from input" or not, and every operation labels its result with the join
 // of its operands' labels. Only data flow is tracked: a value assigned under a
-// tainted test stays clean (the "implicit flows" of chapter 9).
+// tainted test stays clean (the "implicit flows" of chapter 10).
 
 import type { ValueDomain } from '../domain';
 

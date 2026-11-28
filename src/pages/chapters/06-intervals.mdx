@@ -143,7 +143,7 @@ Things to notice:
 
 1. *Countdown*, *Absolute value* and *Product of positives* are proved, like with extended signs, and the annotations now say how big things are: `y: [0, +∞]`, `r: [1, +∞]`.
 2. *Division alarms*: line 4 is safe ($b \in [1, +\infty]$), line 6 is a real alarm. Same verdicts as signs, but now the reason is visible.
-3. *Sum of the first n numbers* proves `s >= 0`, and finds `i` in $[1, 1000]$ after the loop, but **not** `i == n`. Both `i` and `n` are in $[1, 1000]$, but the interval of each variable alone can't say they are equal. That is a relation between two variables, the job of chapter 8.
+3. *Sum of the first n numbers* proves `s >= 0`, and finds `i` in $[1, 1000]$ after the loop, but **not** `i == n`. Both `i` and `n` are in $[1, 1000]$, but the interval of each variable alone can't say they are equal. That is a relation between two variables, the job of chapter 9.
 4. *Copy then subtract* still fails, for the dependency problem above.
 
 ## A few honest warnings
@@ -218,7 +218,7 @@ Good thresholds are the constants that appear in the program's tests (here, 100)
 
 - **Cousot, *Principles of Abstract Interpretation***: the chapters on interval analysis and on widening and narrowing (convergence acceleration). The book also discusses why widening is needed even for some finite domains (when the height is just too large) and the non-monotonicity issues mentioned above.
 - **P. Cousot & R. Cousot, "Static determination of dynamic properties of programs" (1976)** introduced interval analysis, and **the 1977 POPL paper** (chapter 5's reading) defines widening and narrowing in general.
-- **Antoine Miné, *Tutorial on Static Inference of Numeric Invariants by Abstract Interpretation***: a careful, practical treatment of intervals, widening with thresholds, and their implementation. It is the best next step after this chapter, and covers the relational domains of chapter 8.
+- **Antoine Miné, *Tutorial on Static Inference of Numeric Invariants by Abstract Interpretation***: a careful, practical treatment of intervals, widening with thresholds, and their implementation. It is the best next step after this chapter, and covers the relational domains of chapter 9.
 - **Møller & Schwartzbach**: the chapter on widening and narrowing does interval analysis on their toy language, with the same up-then-down recipe.
 - **Rival & Yi**: their running example becomes intervals with widening; compare their loop iteration with ours (see *In the code*).
 

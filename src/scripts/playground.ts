@@ -7,13 +7,15 @@
 //   data-compare   "true" to open the "compare with testing" table in signs mode
 //   data-domains   comma list of domain ids for signs mode (default: "signs"); a picker
 //                  appears when there is more than one. "zones" is the relational domain
-//                  of chapter 8.
+//                  of chapter 9.
+//   data-calls     inline | summary | site: how calls are analyzed (default: summary); a picker
+//                  appears when the program declares functions (chapter 8).
 
 import { parse, ParseError } from '../lib/parser';
 import type { Program } from '../lib/ast';
-import { run, programPoints, type Env, type Point } from '../lib/interp';
+import { run, programPoints, pointVars, type Env, type Point } from '../lib/interp';
 import { collect } from '../lib/collecting';
-import { analyze, analyzeStates, type AEnv, type StateAnalysis, type TraceStep } from '../lib/analyzer';
+import { analyze, analyzeStates, AnalysisError, type AEnv, type CallMode, type StateAnalysis, type TraceStep } from '../lib/analyzer';
 import { zoneStates } from '../lib/domains/zones';
 import { IntervalDomain, type Interval } from '../lib/domains/interval';
 import { abstractStates } from '../lib/states';
@@ -48,6 +50,12 @@ function showSet(ns: number[]): string {
   return `{${s.join(', ')}}`;
 }
 
+const CALL_LABEL: Record<CallMode, string> = {
+  inline: 'Inline every call',
+  summary: 'One summary per function',
+  site: 'One summary per call site',
+};
+
 const ZONES: DomainEntry = { id: 'zones', label: 'Zones (relational)', domain: IntervalDomain };
 const CASES: DomainEntry = { id: 'cases', label: 'Intervals, up to 4 cases', domain: IntervalDomain };
 const entryById = (id: string) => (id === 'zones' ? ZONES : id === 'cases' ? CASES : domainById(id));
@@ -63,7 +71,10 @@ interface View<V> {
   D: ValueDomain<V>;
 }
 
-function analysisView(p: Program, entry: DomainEntry, trace?: TraceStep<unknown>[]): View<any> {
+function analysisView(p: Program, entry: DomainEntry, trace?: TraceStep<unknown>[], calls?: CallMode): View<any> {
+  if (p.funs.length && (entry.id === 'zones' || entry.id === 'cases')) {
+    throw new AnalysisError(`${entry.label}: this domain doesn't handle functions. Pick a non-relational domain such as intervals.`);
+  }
   if (entry.id === 'zones') {
     const Z = zoneStates(p.vars);
     return { a: analyzeStates(p, Z, { trace }) as StateAnalysis<unknown>, show: (s) => Z.show(s as any), showFull: (s) => Z.show(s as any, true), project: (s, x) => Z.project(s as any, x), D: IntervalDomain };
@@ -83,7 +94,7 @@ function analysisView(p: Program, entry: DomainEntry, trace?: TraceStep<unknown>
   }
   const D: ValueDomain<any> = entry.domain;
   return {
-    a: analyze(p, D, { trace }) as StateAnalysis<unknown>,
+    a: analyze(p, D, { trace, calls }) as StateAnalysis<unknown>,
     show: (s) => showAEnv(D, s as AEnv<any>),
     showFull: (s) => showAEnv(D, s as AEnv<any>),
     project: (s, x) => ((s as AEnv<any>) ? (s as Record<string, any>)[x] : D.bottom),
@@ -108,6 +119,7 @@ class Playground extends HTMLElement {
   private compare = false;
   private domains: DomainEntry[] = [];
   private domain!: DomainEntry;
+  private calls: CallMode = 'summary';
 
   connectedCallback() {
     if (this.editor) return;
@@ -117,6 +129,7 @@ class Playground extends HTMLElement {
     this.compare = this.dataset.compare === 'true';
     this.domains = (this.dataset.domains ?? 'signs').split(',').map((s) => entryById(s.trim()));
     this.domain = this.domains[0];
+    this.calls = (this.dataset.calls as CallMode) ?? 'summary';
     const ids = this.dataset.examples ? this.dataset.examples.split(',').map((s) => s.trim()) : EXAMPLES.map((e) => e.id);
     const initial = example(this.dataset.example ?? ids[0]);
 
@@ -230,7 +243,7 @@ class Playground extends HTMLElement {
     for (const [ln, pt] of pointsByLine(p)) {
       const envs = c.states.get(pt.key);
       if (!envs?.length) { annots.set(ln, { text: 'never reached', cls: 'dim' }); continue; }
-      const text = p.vars.map((x) => `${x} ∈ ${showSet(envs.map((e) => e[x]))}`).join('   ');
+      const text = pointVars(p, pt).map((x) => `${x} ∈ ${showSet(envs.map((e) => e[x]))}`).join('   ');
       annots.set(ln, { text, cls: 'concrete', title: `${envs.length} distinct states` });
     }
     const cls = new Map<number, string>();
@@ -251,7 +264,27 @@ class Playground extends HTMLElement {
   // ---- sign analysis ----------------------------------------------------------------
   private showSigns(p: Program) {
     const trace: TraceStep<unknown>[] = [];
-    const view = analysisView(p, this.domain, trace);
+    if (this.domains.length > 1) {
+      const pick = h('select', { 'aria-label': 'Abstract domain' },
+        ...this.domains.map((d) => { const o = h('option', { value: d.id }, d.label); o.selected = d === this.domain; return o; })) as HTMLSelectElement;
+      pick.addEventListener('change', () => { this.domain = entryById(pick.value); this.astep = -1; this.refresh(); });
+      this.controls.append(h('label', {}, 'Domain ', pick));
+    }
+    if (p.funs.length) {
+      const pick = h('select', { 'aria-label': 'How calls are analyzed' },
+        ...(Object.keys(CALL_LABEL) as CallMode[]).map((m) => { const o = h('option', { value: m }, CALL_LABEL[m]); o.selected = m === this.calls; return o; })) as HTMLSelectElement;
+      pick.addEventListener('change', () => { this.calls = pick.value as CallMode; this.astep = -1; this.refresh(); });
+      this.controls.append(h('label', {}, 'Calls ', pick));
+    }
+    let view: View<any>;
+    try {
+      view = analysisView(p, this.domain, trace, this.calls);
+    } catch (e) {
+      if (!(e instanceof AnalysisError)) throw e;
+      this.editor.decorate(new Map(), new Map());
+      this.panel.append(h('p', { class: 'status bad' }, e.message));
+      return;
+    }
     const a = view.a;
     const decorateFinal = () => {
     const annots = new Map<number, Annotation>();
@@ -276,18 +309,13 @@ class Playground extends HTMLElement {
       if (s.kind === 'while') walk(s.body);
     });
     walk(p.body);
+    p.funs.forEach((f) => walk(f.body));
     this.editor.decorate(annots, cls);
     };
 
     const toggle = h('input', { type: 'checkbox' }) as HTMLInputElement;
     toggle.checked = this.compare;
     toggle.addEventListener('change', () => { this.compare = toggle.checked; this.refresh(); });
-    if (this.domains.length > 1) {
-      const pick = h('select', { 'aria-label': 'Abstract domain' },
-        ...this.domains.map((d) => { const o = h('option', { value: d.id }, d.label); o.selected = d === this.domain; return o; })) as HTMLSelectElement;
-      pick.addEventListener('change', () => { this.domain = entryById(pick.value); this.astep = -1; this.refresh(); });
-      this.controls.append(h('label', {}, 'Domain ', pick));
-    }
     this.controls.append(h('label', {}, toggle, ' Compare with testing'));
 
     // ---- stepper: replay the analysis one step at a time; the last position is the final result ----
@@ -298,6 +326,7 @@ class Playground extends HTMLElement {
     const counter = h('span', { class: 'counter' });
     const slider = h('input', { type: 'range', min: '0', max: String(n), value: String(this.astep), 'aria-label': 'Analysis step' }) as HTMLInputElement;
     const isHead = (k: number) => ['head', 'widen', 'narrow', 'stable'].includes(trace[k]?.kind);
+    const isCall = (k: number) => ['call', 'round'].includes(trace[k]?.kind);
     const render = () => {
       slider.value = String(this.astep);
       if (this.astep === n) {
@@ -314,7 +343,7 @@ class Playground extends HTMLElement {
       const cur = trace[this.astep];
       this.editor.decorate(annots, new Map([[cur.line, 'cm-line-current']]));
       counter.textContent = `step ${this.astep + 1} / ${n}`;
-      note.replaceChildren(h('p', {}, h('b', {}, `Line ${cur.line}. `), cur.note), h('p', { class: 'state' }, view.showFull(cur.state)));
+      note.replaceChildren(h('p', {}, h('b', {}, `Line ${cur.line}. `), cur.note), cur.state === undefined ? '' : h('p', { class: 'state' }, view.showFull(cur.state)));
     };
     const btn = (label: string, title: string, f: () => void) => {
       const b = h('button', { type: 'button', title, 'aria-label': title }, label);
@@ -322,10 +351,12 @@ class Playground extends HTMLElement {
       return b;
     };
     slider.addEventListener('input', () => { this.astep = Number(slider.value); render(); });
-    const nextHead = (dir: 1 | -1) => {
-      for (let k = this.astep + dir; k >= 0 && k < n; k += dir) if (isHead(k)) { this.astep = k; return; }
+    const jump = (dir: 1 | -1, is: (k: number) => boolean) => {
+      for (let k = this.astep + dir; k >= 0 && k < n; k += dir) if (is(k)) { this.astep = k; return; }
       this.astep = dir > 0 ? n : 0;
     };
+    const hasHeads = trace.some((t, k) => isHead(k));
+    const hasCalls = trace.some((t, k) => isCall(k));
     this.stepbar.append(
       h('div', { class: 'stepper' },
         btn('⏮', 'First step', () => (this.astep = 0)),
@@ -334,10 +365,10 @@ class Playground extends HTMLElement {
         btn('▶', 'Next step', () => (this.astep = Math.min(n, this.astep + 1))),
         btn('⏭', 'Final result', () => (this.astep = n)),
         counter),
-      trace.some((t, k) => isHead(k))
+      hasHeads || hasCalls
         ? h('div', { class: 'stepper jumps' },
-          btn('◀ loop head', 'Previous loop-head step', () => nextHead(-1)),
-          btn('loop head ▶', 'Next loop-head step', () => nextHead(1)))
+          ...(hasHeads ? [btn('◀ loop head', 'Previous loop-head step', () => jump(-1, isHead)), btn('loop head ▶', 'Next loop-head step', () => jump(1, isHead))] : []),
+          ...(hasCalls ? [btn('◀ function', 'Previous step about a function or a summary', () => jump(-1, isCall)), btn('function ▶', 'Next step about a function or a summary', () => jump(1, isCall))] : []))
         : '');
     this.panel.append(note);
     render();
@@ -346,6 +377,10 @@ class Playground extends HTMLElement {
       ? h('ul', { class: 'alarms' }, ...a.alarms.map((al) => h('li', { class: al.severity }, `Line ${al.line}: ${al.message}`)))
       : h('p', { class: 'status good' }, '✓ No alarms: the analyzer proved the absence of division by zero and assertion failures, for every input.');
     this.panel.append(alarms);
+    if (p.funs.length) {
+      const runs = p.funs.map((f) => `${f.name} × ${a.bodyRuns.get(f.name) ?? 0}`).join(', ');
+      this.panel.append(h('p', { class: 'hint' }, `Function bodies analyzed: ${runs}${this.calls === 'inline' ? '' : ', counting the final pass'}.`));
+    }
 
     const loops = [...a.iterations].filter(([, hist]) => hist.length > 0);
     if (loops.length) {
@@ -373,13 +408,14 @@ class Playground extends HTMLElement {
     for (const pt of programPoints(p)) {
       const envs = c.states.get(pt.key) ?? [];
       const abs = states.get(pt.key) ?? null;
-      p.vars.forEach((x, i) => {
+      const vars = pointVars(p, pt);
+      vars.forEach((x, i) => {
         const seen = envs.map((e) => e[x]);
         const alpha = alphaOf(D, seen);
         const an: V = project(abs, x);
         const verdict = !D.leq(alpha, an) ? ['UNSOUND', 'bad'] : D.leq(an, alpha) ? ['exact', 'good'] : ['over-approximated', 'warn'];
         tbody.append(h('tr', {},
-          i === 0 ? Object.assign(h('td', { class: 'ln' }, String(pt.line)), { rowSpan: p.vars.length }) : '',
+          i === 0 ? Object.assign(h('td', { class: 'ln' }, String(pt.line)), { rowSpan: vars.length }) : '',
           h('td', {}, x),
           h('td', {}, envs.length ? showSet(seen) : 'never reached'),
           h('td', { class: 'sym' }, D.show(alpha)),

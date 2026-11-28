@@ -11,7 +11,7 @@ import type { ValueDomain } from './domain';
 
 export interface Violation { point: string; variable: string; value: number; abstract: string }
 
-export function checkSoundness<V>(c: Collected, a: AnalysisResult<V>, D: ValueDomain<V>): Violation[] {
+export function checkSoundness<V>(c: Collected, a: Pick<AnalysisResult<V>, 'states'>, D: ValueDomain<V>): Violation[] {
   const out: Violation[] = [];
   for (const [point, envs] of c.states) {
     const abs = a.states.get(point);
