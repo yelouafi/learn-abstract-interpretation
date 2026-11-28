@@ -125,7 +125,11 @@ All of these are monotone, so everything from chapter 5 applies: a least solutio
 
 </Insight>
 
-So the assertion may fail. Merging the calls lost the link between each call and its own result. Look at it as paths: to get $a = -6$, the analysis followed a path that enters `dec` from the call `b = dec(-5)` and returns to `a = dec(10)`. No execution can do that. Such paths are called **unrealizable**, and they are the price of merging calls.
+So the assertion may fail, although in reality $a$ is always 9. Where does the analysis get the idea that $a$ could be, say, $-6$?
+
+The only way `dec` returns $-6$ is when it is called with $x = -5$, which only happens on line 6, for `b`. But the summary doesn't remember which call each value came from. It has one entry, where $x = 10$ (from line 5) and $x = -5$ (from line 6) are mixed into $x \in [-5, 10]$, and one exit, $y \in [-6, 9]$, which **both** calls read. So line 5 receives results that only line 6's argument can produce.
+
+In terms of execution, it is as if the program called `dec` from line 6, with $x = -5$, and then returned to line 5, assigning $-6$ to `a`. A real call always returns to the line that made it, so no run can do that. The analysis, however, takes such "enter from one call, return to another" paths into account. They are called **unrealizable paths**, and they are the price of merging calls: the analysis is still sound (it covers every real run), but it also covers these impossible ones.
 
 What summaries buy is cost. On *Calls that double*, each body is analyzed 2 or 3 times, counting the final pass, instead of up to 8: once each time its summary changes, however many calls it has. And recursion is fine: a recursive call reads the summary being computed, like a loop reads its own loop head (more on that below).
 
