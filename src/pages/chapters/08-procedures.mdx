@@ -75,30 +75,57 @@ Inlining is still used in practice. Astrée, which targets embedded control code
 
 ## Second answer: one summary per function
 
-The other extreme is to analyze each function **once**, for all its calls together. A **summary** of `f` is two abstract states over `f`'s variables:
+The other extreme is to analyze each function **once**, for all its calls together. For that, the analyzer keeps a small record for each function, its **summary**, with two parts:
 
-- its **entry** $E_f$: what `f` may be called with, the join of the arguments of all its calls;
-- its **exit** $X_f$: the state at `f`'s return, when the body is analyzed from $E_f$.
+- **what it may be called with**: the state at the start of the function, joined over all its calls so far. This is the summary's **entry**.
+- **what it may return**: the state at its `return`, when the body is analyzed from that entry. This is the summary's **exit**; the returned value is read from it.
 
-At a call, the solver adds the arguments to $E_f$, and takes the result from $X_f$. As equations, next to the usual ones for each program point:
+A call no longer analyzes the body. It does two cheap things instead: it **adds its arguments** to the callee's entry, and it **reads its result** from the callee's exit. The body is analyzed separately, from the entry, and analyzed again whenever the entry grows.
 
+### Step by step
+
+Here is *One function, two calls* again:
+
+```
+fun dec(x) {
+  y = x - 1;
+  return y;
+}
+a = dec(10);
+b = dec(-5);
+assert(a > 0);
+```
+
+1. At first nothing is known about `dec`: its entry is ⊥ (never called) and its exit is ⊥ (never returns).
+2. **Main.** Line 5 adds $x = 10$ to the entry of `dec`. The exit is still ⊥, so the analysis can't say anything about `a` yet: for now, nothing after line 5 is reachable.
+3. **`dec`**, from its entry $x = 10$: $y = 9$. The exit is now $x = 10, y = 9$. It changed, so main must be analyzed again.
+4. **Main.** Line 5 reads the exit: $a = 9$. Line 6 adds $x = -5$ to the entry, which becomes $x \in [-5, 10]$. The entry grew, so `dec` must be analyzed again.
+5. **`dec`**, from $x \in [-5, 10]$: $y \in [-6, 9]$. The exit changed again.
+6. **Main.** Both calls read the same exit: $a \in [-6, 9]$ and $b \in [-6, 9]$. Nothing new reaches `dec`, so the analysis is done.
+
+Pick **One summary per function** in the playground above and step through it: the **function ▶** button jumps from one step about functions and summaries to the next.
+
+In general, the playground keeps a worklist, as in chapter 7, but its items are whole bodies (the main program, or one function) rather than nodes. It starts with main. Analyzing a body may grow the entry of a function it calls, which queues that function; analyzing a function may grow its exit, which queues every body that read it. When nothing is queued, the summaries are stable, and one final pass records the state of every line.
+
+<Insight title="summaries are more equations">
+
+In chapter 5, each program point had an unknown and an equation. Summaries add two unknowns per function $f$, its entry $E_f$ and its exit $X_f$, with these equations:
+
+- The entry joins what every call passes in. For a call `y = f(e)` reached in state $s$, write $\mathrm{enter}(s, e)$ for the state where the parameters of $f$ hold the arguments' values in $s$ (and its other variables 0). Then
 $$
-E_f = \bigsqcup_{\text{calls } y = f(e) \text{ from } s} \mathrm{enter}(s, e) \qquad
-X_f = ⟦\mathit{body}_f⟧^\sharp(E_f) \qquad
-s' = \mathrm{bind}(s, y, X_f)
+E_f = \bigsqcup_{\text{each call to } f} \mathrm{enter}(s, e)
 $$
+- The exit is the body analyzed from the entry:
+$$
+X_f = ⟦\mathit{body}_f⟧^\sharp(E_f)
+$$
+- After the call, the caller's state is $s$ with `y` set to the value returned by $X_f$.
 
-where $s$ is the state before a call and $s'$ the state after it. These are just more unknowns and more monotone equations. Everything from chapter 5 applies: a least solution exists, iteration finds it, and widening forces it to stop on infinite domains.
+All of these are monotone, so everything from chapter 5 applies: a least solution exists, iteration from ⊥ finds it (the steps above are such an iteration), and widening forces it to stop on infinite domains.
 
-The playground solves them with a worklist, like chapter 7, but its items are whole bodies (the main program, or one summary), not nodes:
+</Insight>
 
-1. Analyze the main program. At each call, add the arguments to the callee's entry; if the entry grew, queue the callee. Take the result from the callee's exit, which is ⊥ at first: nothing after the call is reachable yet.
-2. Take a queued function and analyze its body from its entry. If its exit grew, queue everything that read it: the main program, or other functions.
-3. Repeat until nothing is queued, then make one final pass so that every line shows its final state.
-
-Pick **One summary per function** above and step through it: the **function ▶** button jumps from one step about functions and summaries to the next.
-
-On *One function, two calls*, the entry of `dec` becomes $x \in [-5, 10]$ and its exit $y \in [-6, 9]$. Both calls read the same summary, so $a \in [-6, 9]$ and $b \in [-6, 9]$, and the assertion may fail. The analysis lost the link between each call and its own result. Look at it as paths: to get $a = -6$, the analysis followed a path that enters `dec` from the call `b = dec(-5)` and returns to `a = dec(10)`. No execution can do that. Such paths are called **unrealizable**, and they are the price of merging calls.
+So the assertion may fail. Merging the calls lost the link between each call and its own result. Look at it as paths: to get $a = -6$, the analysis followed a path that enters `dec` from the call `b = dec(-5)` and returns to `a = dec(10)`. No execution can do that. Such paths are called **unrealizable**, and they are the price of merging calls.
 
 What summaries buy is cost. On *Calls that double*, each body is analyzed 2 or 3 times, counting the final pass, instead of up to 8: once each time its summary changes, however many calls it has. And recursion is fine: a recursive call reads the summary being computed, like a loop reads its own loop head (more on that below).
 
