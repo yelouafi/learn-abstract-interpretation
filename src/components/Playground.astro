@@ -7,11 +7,12 @@ interface Props {
   compare?: boolean;
   caption?: string;
   domains?: string;
+  calls?: string;
 }
-const { modes, example, examples, inputs, compare, caption, domains } = Astro.props;
+const { modes, example, examples, inputs, compare, caption, domains, calls } = Astro.props;
 ---
 <figure class="pg-figure wide">
-  <ai-playground data-modes={modes} data-example={example} data-examples={examples} data-inputs={inputs} data-compare={compare ? 'true' : undefined} data-domains={domains}>
+  <ai-playground data-modes={modes} data-example={example} data-examples={examples} data-inputs={inputs} data-compare={compare ? 'true' : undefined} data-domains={domains} data-calls={calls}>
     <noscript>This playground needs JavaScript.</noscript>
   </ai-playground>
   {caption && <figcaption>{caption}</figcaption>}

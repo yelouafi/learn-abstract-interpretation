@@ -1,0 +1,295 @@
+---
+layout: ../../layouts/Chapter.astro
+slug: 08-procedures
+---
+import Insight from '../../components/Insight.astro';
+import Exercise from '../../components/Exercise.astro';
+import Deeper from '../../components/Deeper.astro';
+import InTheCode from '../../components/InTheCode.astro';
+import AnalyzerMap from '../../components/AnalyzerMap.astro';
+import Playground from '../../components/Playground.astro';
+
+So far a Tiny program has been one block of code. Real programs are made of functions, and a function called from ten places raises a question the analyzer has never faced: should it analyze the body once, or ten times? This chapter adds functions to Tiny and builds both answers, then a dial between them. Value domains and abstract states don't change at all. Calls are the solver's problem.
+
+## Functions in Tiny
+
+```
+fun abs(x) {
+  if (x < 0) {
+    y = -x;
+  } else {
+    y = x;
+  }
+  return y;
+}
+n = input();
+m = abs(n);
+```
+
+The rules are kept simple on purpose:
+
+- Functions are declared at the top level. They may call each other, and themselves.
+- A function only sees its **parameters** and its own **local variables**. Locals start at 0 on every call. A function can't read or change the caller's variables.
+- A call is always the whole right-hand side of an assignment: `m = abs(n);`, not `m = abs(n) + 1;`.
+- `return` is always the last statement of a function.
+
+Together, these rules make the result the **only** effect of a call. Global variables, pointers and exceptions would each add another way for a call to change the caller's state, and chapter 10 comes back to them. Without them, crossing a call is three steps: build the callee's state from the arguments, run the body, and assign the result in the caller.
+
+Concretely, each call gets a fresh **frame**: its own copy of the function's variables. Step through *A function: absolute value* in **▶ Run once** to see it. The `fun` line shows the frame at the start of the call, and the `return` line shows it just before the function returns. Then try **∪ All inputs**: at a point inside a function, the collecting semantics is the set of states seen there **over all calls**.
+
+<Playground modes="run,collect,signs" domains="intervals,signs8,signs" example="abs-fun" examples="abs-fun,dec-calls,twice,fact,call-in-loop,blowup" inputs="-4" />
+
+## First answer: inline every call
+
+The most direct way to analyze `m = abs(n)` is to do what the interpreter does, abstractly. Build the state at the entry of `abs` (`x` gets the abstract value of `n`, the locals get 0), analyze the body from there, evaluate the return expression in the final state, and assign it to `m`. Every call gets its own analysis of the body, from its own arguments. That's exactly what you would get by pasting the body at the call site, so this is called **inlining**.
+
+On *One function, two calls*, pick **Inline every call**:
+
+```
+fun dec(x) {
+  y = x - 1;
+  return y;
+}
+a = dec(10);
+b = dec(-5);
+assert(a > 0);
+```
+
+The first call is analyzed with $x = 10$ and gives $a = 9$. The second, with $x = -5$, gives $b = -6$. The assertion is proved. The lines inside `dec` show $x \in [-5, 10]$, but that's only the display: a line shows the join over all the calls that went through it. The calls themselves were analyzed separately.
+
+<Playground modes="signs,collect,run" domains="intervals,signs8,signs" calls="inline" example="dec-calls" examples="dec-calls,twice,blowup,fact,call-in-loop,abs-fun" />
+
+<Insight title="inlining loses nothing">
+
+A call `y = f(e)` from a state $s$ is analyzed as $\mathrm{bind}(s, y, ⟦\mathit{body}_f⟧^\sharp(\mathrm{enter}(s, e)))$, for the actual $s$ of that call. That's the analysis of the inlined program, so the call adds no imprecision of its own. Whatever the domain can prove about the inlined program, inlining proves.
+
+</Insight>
+
+Inlining has two costs.
+
+**Size.** A body is analyzed once per **call path**: once for each way of reaching it from the main program. In *Calls that double*, `f1` calls `f2` twice, `f2` calls `f3` twice, and `f3` calls `f4` twice. The line under the alarms counts how often each body was analyzed: `f4` 8 times. With $n$ levels, the deepest function is analyzed $2^{n-1}$ times, even though the program only grows by a few lines per level.
+
+**Recursion.** Inlining `fact(n - 1)` means inlining its call to `fact(n - 2)`, which means inlining… The analyzer never runs out of calls to inline, so it refuses: pick *Recursion: factorial* with **Inline every call** to see the message.
+
+Inlining is still used in practice. Astrée, which targets embedded control code without recursion, analyzes every call in its own context: there, precision matters more than speed.
+
+## Second answer: one summary per function
+
+The other extreme is to analyze each function **once**, for all its calls together. A **summary** of `f` is two abstract states over `f`'s variables:
+
+- its **entry** $E_f$: what `f` may be called with, the join of the arguments of all its calls;
+- its **exit** $X_f$: the state at `f`'s return, when the body is analyzed from $E_f$.
+
+At a call, the solver adds the arguments to $E_f$, and takes the result from $X_f$. As equations, next to the usual ones for each program point:
+
+$$
+E_f = \bigsqcup_{\text{calls } y = f(e) \text{ from } s} \mathrm{enter}(s, e) \qquad
+X_f = ⟦\mathit{body}_f⟧^\sharp(E_f) \qquad
+s' = \mathrm{bind}(s, y, X_f)
+$$
+
+where $s$ is the state before a call and $s'$ the state after it. These are just more unknowns and more monotone equations. Everything from chapter 5 applies: a least solution exists, iteration finds it, and widening forces it to stop on infinite domains.
+
+The playground solves them with a worklist, like chapter 7, but its items are whole bodies (the main program, or one summary), not nodes:
+
+1. Analyze the main program. At each call, add the arguments to the callee's entry; if the entry grew, queue the callee. Take the result from the callee's exit, which is ⊥ at first: nothing after the call is reachable yet.
+2. Take a queued function and analyze its body from its entry. If its exit grew, queue everything that read it: the main program, or other functions.
+3. Repeat until nothing is queued, then make one final pass so that every line shows its final state.
+
+Pick **One summary per function** above and step through it: the **function ▶** button jumps from one step about functions and summaries to the next.
+
+On *One function, two calls*, the entry of `dec` becomes $x \in [-5, 10]$ and its exit $y \in [-6, 9]$. Both calls read the same summary, so $a \in [-6, 9]$ and $b \in [-6, 9]$, and the assertion may fail. The analysis lost the link between each call and its own result. Look at it as paths: to get $a = -6$, the analysis followed a path that enters `dec` from the call `b = dec(-5)` and returns to `a = dec(10)`. No execution can do that. Such paths are called **unrealizable**, and they are the price of merging calls.
+
+What summaries buy is cost. On *Calls that double*, each body is analyzed 2 or 3 times, counting the final pass, instead of up to 8: once each time its summary changes, however many calls it has. And recursion is fine: a recursive call reads the summary being computed, like a loop reads its own loop head (more on that below).
+
+<Insight title="the call graph as a control-flow graph">
+
+Chapter 7 analyzed one control-flow graph. A program with functions has an **interprocedural** control-flow graph: the graphs of all its functions, plus an edge from each call to the callee's entry, and one from the callee's return back to the point after that call. One summary per function is exactly chapter 7's analysis on this graph. And its weakness is visible in the graph: the return edge of `dec` goes to *both* callers, so the graph has paths that enter from one call and return to another. Those are the unrealizable paths.
+
+</Insight>
+
+## In between: context sensitivity
+
+Between one analysis per call path and one for all calls, an analyzer can keep a few summaries per function, one per **calling context**. The simplest context is the call site. Pick **One summary per call site**: `dec` now has one summary for line 5 and one for line 6, the calls no longer mix, and *One function, two calls* is proved again.
+
+One call site isn't always enough. In *A call inside a function*, `twice` calls `dec` twice, and main calls `twice` twice:
+
+```
+fun twice(x) {
+  t = dec(x);       // line 6
+  u = dec(t);       // line 7
+  return u;
+}
+a = twice(10);      // line 10
+b = twice(-10);     // line 11
+```
+
+The summary of `dec` for line 6 receives $x = 10$ (from line 10) and $x = -10$ (from line 11). They merge again, and $a \in [-12, 8]$. Keeping the last **two** call sites would separate them. In general, the last $k$ call sites, a **call string** of length $k$, give **$k$-CFA**, $k$-limited context sensitivity. Another choice of context is the abstract value of the arguments: a function called twice with the same abstract arguments shares one summary, and with different ones gets two.
+
+| Calls analyzed | Contexts per function | Precision | Cost | Recursion |
+| --- | --- | --- | --- | --- |
+| inline every call | one per call path | the best the domain allows | exponential in the nesting depth | never ends |
+| one summary per last $k$ call sites | at most one per call string of length $k$ | grows with $k$ | grows with $k$ | fine |
+| one summary per function | one | merges every caller | one per function | fine |
+
+It's the same precision/cost dial as the choice of domain, or the number of cases kept by a disjunctive domain (chapter 10). Analyzers for object-oriented and functional languages, where a call's target depends on the receiver or on a closure, spend much of their effort choosing contexts.
+
+## Recursion is one more fixpoint
+
+Pick *Recursion: factorial* with **One summary per function**, and step through it:
+
+```
+fun fact(n) {
+  if (n <= 1) {
+    r = 1;
+  } else {
+    m = fact(n - 1);
+    r = n * m;
+  }
+  return r;
+}
+k = input();
+f = fact(k);
+assert(f > 0);
+```
+
+1. Main calls `fact(k)`: the entry of `fact` is $n = \top$. Its exit is ⊥, so nothing is known after line 11 yet.
+2. The body of `fact`, from $n = \top$. The then-branch gives $r = 1$. The else-branch calls `fact(n - 1)`, which reads the exit of `fact` itself: still ⊥, so the else-branch reaches nothing yet. The exit becomes $r = 1$ (with $n \le 1$). It grew, so main and `fact` are queued again.
+3. Main gets $f = 1$, for now.
+4. `fact` again: the recursive call now returns $m = 1$, so the else-branch gives $r = n \cdot 1 \in [2, +\infty]$, and the exit becomes $r \in [1, +\infty]$.
+5. Once more: $m \in [1, +\infty]$, and $r = n \cdot m$ stays in $[2, +\infty]$. Nothing grows any more.
+
+Main ends with $f \in [1, +\infty]$, and the assertion is proved. The exit of `fact` played the role of a loop head: each pass through the recursive call feeds it back to itself, and it grows until stable. When it doesn't stop growing, it's widened, after a few changes, exactly like a loop head.
+
+Widening has a side effect here, which *A call inside a loop* shows. Inlining proves `i == 10`. With summaries, the loop's widened passes call `inc` with $i \in [0, +\infty]$, and a summary only grows: it keeps that argument for good. So `inc` returns $[1, +\infty]$, narrowing at the loop head can't bring the bound back, and the assertion may fail. Exercise 4 is about how analyzers avoid this.
+
+Summaries over intervals also lose something deeper: they describe the input and the output separately. The summary of `dec` says $x \in [-5, 10]$ and $y \in [-6, 9]$, but not that $y = x - 1$. A **relational** summary would keep that link, and applying it to the call `dec(10)` would give exactly 9, even with one summary per function. Relational domains are the next chapter.
+
+## What changed in the analyzer
+
+<AnalyzerMap focus="solver" solver="This chapter: calls. The solver analyzes a body for each call (inlining) or for each summary, and moves values between frames: the arguments in, the result out." state="Unchanged, but each function has its own abstract states, over its own variables." />
+
+Each function has its own variables, so its states live in a different lattice from the caller's. The solver needs a small bridge between the two, and nothing else (slightly simplified from the code):
+
+```ts
+interface CallBridge<S, R> {
+  lattice(f: FunDecl): StateLattice<S>;                  // the states of f's variables
+  enter(caller: S, args: Expr[], f: FunDecl): S;         // arguments in, other locals 0
+  result(f: FunDecl, exit: S): R;                        // what f returns from its exit state
+  bind(caller: S, x: string, r: R): S;                   // x = the result, in the caller
+}
+```
+
+For states with one value per variable, the bridge is a few lines: an argument and a result are each one abstract value. Every value domain of the course works with functions as a result, with no change. The relational and disjunctive states of chapters 9 and 10 would each need their own bridge, which this project doesn't provide: the playground refuses to analyze functions with them.
+
+## Exercises
+
+<Exercise n={1} title="a summary by hand">
+
+Compute the summary of `dec` in *One function, two calls* with intervals: its entry, its exit, and the values of `a` and `b`. Then do the same with one summary per call site.
+
+<Fragment slot="solution">
+
+**One summary:** the entry joins both calls' arguments, $x \in [10, 10] \sqcup [-5, -5] = [-5, 10]$. The body gives $y = x - 1 \in [-6, 9]$, the exit. Both calls take their result from it: $a, b \in [-6, 9]$, and `assert(a > 0)` may fail.
+
+**Per call site:** the summary for line 5 has entry $x = 10$ and exit $y = 9$; the one for line 6 has $x = -5$, $y = -6$. So $a = 9$, $b = -6$, and the assertion is proved. Here the call sites happen to be the call paths, so this is as precise as inlining.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={2} title="an unrealizable path">
+
+Type this program in the playground and analyze it with one summary per function:
+
+```
+fun id(x) {
+  return x;
+}
+a = id(1);
+b = id(2);
+assert(a == 1);
+```
+
+What does the analysis say about `a`? Describe the path through the program that the analysis "followed" to reach the bad value.
+
+<Fragment slot="solution">
+
+The entry of `id` is $x \in [1, 2]$, so the exit, and both results, are $[1, 2]$. The assertion may fail: the analysis thinks $a$ can be 2. To get there, a path enters `id` from the call `b = id(2)`, with $x = 2$, and returns to the point after `a = id(1)`. Every real execution returns to the call it came from, so no execution follows that path. One summary per call site, or inlining, proves the assertion.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={3} title="two call sites of context">
+
+In *A call inside a function*, list the contexts of `dec` when the context is the last **two** call sites, with the entry of each summary. What are `a` and `b` then?
+
+<Fragment slot="solution">
+
+A context is (the call site in `twice`, the call site of `twice` in main):
+
+- (line 6, line 10): $x = 10$, returns $9$;
+- (line 7, line 10): $x = 9$, the result of the previous one, returns $8$;
+- (line 6, line 11): $x = -10$, returns $-11$;
+- (line 7, line 11): $x = -11$, returns $-12$.
+
+So $a = 8$ and $b = -12$, as with inlining: here, two call sites are the whole call path. A program with one more level of calls in between would need $k = 3$.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={4} title="a summary that only grows">
+
+In *A call inside a loop*, with one summary per function, the analysis ends with $x \in [0, +\infty]$ at the entry of `inc`, although every real call has $x \in [0, 9]$. Why does narrowing at the loop head not fix this? What would?
+
+<Fragment slot="solution">
+
+Before narrowing, widening sent the loop head to $i \in [0, +\infty]$, and that pass called `inc` with it. A summary is only ever joined with new arguments, so the entry keeps $[0, +\infty]$, and the exit is $y \in [1, +\infty]$. Narrowing at the loop head then computes $[0, 0] \sqcup \mathit{inc}([0, 9])$, but the call reads the summary, $[1, +\infty]$, so the head stays $[0, +\infty]$.
+
+The fix is a descending phase over the **whole** system, not just the loop head: recompute each entry from the calls of a fresh pass (here $x \in [0, 9]$, once the head is narrowed), then each exit from its entry, and iterate a few times, with narrowing on the summaries too. Then $y \in [1, 10]$, the head becomes $[0, 10]$, and $i = 10$ after the loop. Real analyzers that use summaries do narrow them; this playground keeps summaries simple and only narrows loop heads.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={5} title="cutting recursion short">
+
+Here is a way to make inlining handle recursion: inline up to a fixed depth, say 3 nested calls of the same function, and treat any deeper call as returning ⊤. Is the result for the caller sound? Is the analysis sound? Use this function as an example:
+
+```
+fun f(n) {
+  q = 100 / n;
+  if (n > 1) {
+    m = f(n - 1);
+  }
+  return q;
+}
+```
+
+<Fragment slot="solution">
+
+**The caller's state is sound.** A Tiny function can't change the caller's variables, so the only effect of the cut call is its result, and ⊤ describes any result.
+
+**The analysis is not sound.** The bodies of the deeper calls are never analyzed, so their alarms are never raised. With `x = f(5)`, the inlined calls see $n = 5, 4, 3$, and the cut-off calls with $n = 2$ and $n = 1$ are never looked at. That case happens to be safe, but change the test to `n > -1` and the deeper calls divide by zero: the cut-off analysis misses it. The fix is to analyze the cut-off calls with a summary, from an entry that covers all of them: a mix of inlining near the root and summaries deeper down. Many analyzers do something like this.
+
+</Fragment>
+</Exercise>
+
+<Deeper>
+
+- **M. Sharir & A. Pnueli, "Two approaches to interprocedural data flow analysis" (1981)**: the two classic approaches, call strings (contexts as call sites) and the *functional* approach (summaries as functions from input to output). Still the clearest statement of the choice this chapter is about.
+- **T. Reps, S. Horwitz & M. Sagiv, "Precise interprocedural dataflow analysis via graph reachability" (POPL 1995)**: for a large class of finite problems, summaries can be exact on realizable paths only, in polynomial time.
+- **O. Shivers, *Control-Flow Analysis of Higher-Order Languages* (PhD thesis, 1991)**: $k$-CFA, contexts as the last $k$ call sites, for languages where the called function is itself a value.
+- **P. Cousot & R. Cousot, "Modular static program analysis" (CC 2002)**: the theory of analyzing parts of a program separately, summaries included, in the vocabulary of this course.
+- **Møller & Schwartzbach**: the chapter on interprocedural analysis covers call strings and the functional approach, with the same examples of merged calls.
+
+</Deeper>
+
+<InTheCode>
+
+The code for this chapter:
+
+- [`src/lib/parser.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/parser.ts): the syntax of functions and calls
+- [`src/lib/interp.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/interp.ts): concrete calls, one frame per call, and the program points of functions
+- [`src/lib/analyzer.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/analyzer.ts): solver: inlining, the summary worklist, and the bridge for one-value-per-variable states
+- [`src/lib/procedures.test.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/procedures.test.ts): soundness of every call mode against testing, and the precision claims of this chapter
+
+</InTheCode>

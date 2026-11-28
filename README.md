@@ -15,8 +15,9 @@ analyzer for a tiny language one idea at a time, with interactive playgrounds an
 | 5 | Loops are fixpoints | ✅ |
 | 6 | Intervals, widening and narrowing | ✅ |
 | 7 | Building a real analyzer (CFG, worklist) | ✅ |
-| 8 | Relational domains | ✅ |
-| 9 | Beyond numbers | ✅ |
+| 8 | Procedures | ✅ |
+| 9 | Relational domains | ✅ |
+| 10 | Beyond numbers | ✅ |
 
 ## Development
 

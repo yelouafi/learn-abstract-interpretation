@@ -15,7 +15,7 @@ import { Signs8Domain } from '../lib/domains/signs8';
 import { IntervalDomain } from '../lib/domains/interval';
 import { ParityDomain } from '../lib/domains/parity';
 import type { ValueDomain } from '../lib/domain';
-import { EXAMPLES, example } from '../lib/examples';
+import { BASIC_EXAMPLES as EXAMPLES, example } from '../lib/examples';
 import { h } from './dom';
 
 const DOMAINS: Record<string, { label: string; D: ValueDomain<any>; opts: { widenDelay?: number; narrowSteps?: number } }> = {

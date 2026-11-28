@@ -5,7 +5,7 @@ import { analyze } from './analyzer';
 import { collect, envKey } from './collecting';
 import { buildEquations, kleene, ENTRY } from './equations';
 import { abstractStates, concreteStates } from './states';
-import { EXAMPLES, example } from './examples';
+import { BASIC_EXAMPLES as EXAMPLES, example } from './examples';
 import { SignDomain } from './domains/sign';
 import { Signs8Domain } from './domains/signs8';
 

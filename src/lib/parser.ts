@@ -1,8 +1,10 @@
 // A hand-written lexer + recursive-descent parser for Tiny.
 //
 // Grammar:
-//   program := stmt*
+//   program := (fundecl | stmt)*
+//   fundecl := 'fun' IDENT '(' (IDENT (',' IDENT)*)? ')' '{' stmt* 'return' expr ';' '}'
 //   stmt    := IDENT '=' expr ';'
+//            | IDENT '=' IDENT '(' (expr (',' expr)*)? ')' ';'          (a call)
 //            | 'if' '(' cond ')' block ('else' (block | ifStmt))?
 //            | 'while' '(' cond ')' block
 //            | 'assert' '(' cond ')' ';'
@@ -14,7 +16,7 @@
 //   term    := unary (('*' | '/') unary)*
 //   unary   := '-' unary | NUM | IDENT | 'input' '(' ')' | '(' expr ')'
 
-import type { BinOp, CmpOp, Cond, Expr, Program, Stmt } from './ast';
+import type { BinOp, CmpOp, Cond, Expr, FunDecl, Program, Stmt } from './ast';
 
 export class ParseError extends Error {
   constructor(message: string, public line: number, public col: number) {
@@ -25,8 +27,8 @@ export class ParseError extends Error {
 type TokKind = 'num' | 'ident' | 'kw' | 'op' | 'eof';
 interface Token { kind: TokKind; text: string; line: number; col: number }
 
-const KEYWORDS = new Set(['if', 'else', 'while', 'assert', 'input', 'true', 'false']);
-const OPS = ['<=', '>=', '==', '!=', '&&', '||', '<', '>', '=', '+', '-', '*', '/', '(', ')', '{', '}', ';', '!'];
+const KEYWORDS = new Set(['if', 'else', 'while', 'assert', 'input', 'true', 'false', 'fun', 'return']);
+const OPS = ['<=', '>=', '==', '!=', '&&', '||', '<', '>', '=', '+', '-', '*', '/', '(', ')', '{', '}', ';', '!', ','];
 
 function lex(src: string): Token[] {
   const toks: Token[] = [];
@@ -68,8 +70,12 @@ export function parse(src: string): Program {
   const toks = lex(src);
   let pos = 0;
   let nextId = 0;
-  const vars: string[] = [];
+  const mainVars: string[] = [];
+  /** The variables of the scope being parsed: the main program's, or the current function's. */
+  let vars = mainVars;
   const seeVar = (n: string) => { if (!vars.includes(n)) vars.push(n); };
+  const funs: FunDecl[] = [];
+  const calls: { fn: string; argc: number; tok: Token }[] = [];
 
   const peek = () => toks[pos];
   const at = (text: string) => (peek().kind === 'op' || peek().kind === 'kw') && peek().text === text;
@@ -95,6 +101,17 @@ export function parse(src: string): Program {
     if (t.kind === 'ident') {
       pos++; seeVar(t.text);
       expect('=');
+      if (peek().kind === 'ident' && toks[pos + 1].kind === 'op' && toks[pos + 1].text === '(') {
+        const ft = toks[pos]; pos += 2;
+        const args: Expr[] = [];
+        if (!at(')')) {
+          args.push(expr());
+          while (at(',')) { pos++; args.push(expr()); }
+        }
+        expect(')'); expect(';');
+        calls.push({ fn: ft.text, argc: args.length, tok: ft });
+        return { kind: 'call', id: nextId++, line: t.line, name: t.text, fn: ft.text, args };
+      }
       const e = expr();
       expect(';');
       return { kind: 'assign', id: nextId++, line: t.line, name: t.text, expr: e };
@@ -123,7 +140,47 @@ export function parse(src: string): Program {
       expect('('); const c = cond(); expect(')'); expect(';');
       return { kind: 'assert', id: nextId++, line: t.line, cond: c };
     }
+    if (at('fun')) fail('functions are declared at the top level, not inside a block');
+    if (at('return')) fail('return can only be the last statement of a function');
     return fail(`expected a statement but found '${t.text}'`);
+  }
+
+  function fundecl(): FunDecl {
+    const t = expect('fun');
+    const nt = peek();
+    if (nt.kind !== 'ident') fail(`expected a function name but found '${nt.text}'`);
+    pos++;
+    if (funs.some((f) => f.name === nt.text)) fail(`function ${nt.text} is declared twice`, nt);
+    const id = nextId++;
+    vars = [];
+    const params: string[] = [];
+    expect('(');
+    if (!at(')')) {
+      for (;;) {
+        const pt = peek();
+        if (pt.kind !== 'ident') fail(`expected a parameter name but found '${pt.text}'`);
+        pos++;
+        if (params.includes(pt.text)) fail(`parameter ${pt.text} appears twice`, pt);
+        params.push(pt.text); seeVar(pt.text);
+        if (!at(',')) break;
+        pos++;
+      }
+    }
+    expect(')');
+    expect('{');
+    const body: Stmt[] = [];
+    while (!at('return')) {
+      if (at('}') || peek().kind === 'eof') fail(`function ${nt.text} must end with a return statement`);
+      body.push(stmt());
+    }
+    const rt = expect('return');
+    const ret = expr();
+    expect(';');
+    if (!at('}')) fail('return must be the last statement of the function');
+    pos++;
+    const f: FunDecl = { id, name: nt.text, line: t.line, params, body, ret, retId: nextId++, retLine: rt.line, vars };
+    vars = mainVars;
+    return f;
   }
 
   function cond(): Cond {
@@ -184,13 +241,24 @@ export function parse(src: string): Program {
       return arg.kind === 'num' ? { kind: 'num', value: -arg.value } : { kind: 'neg', arg };
     }
     if (t.kind === 'num') { pos++; return { kind: 'num', value: Number(t.text) }; }
-    if (t.kind === 'ident') { pos++; seeVar(t.text); return { kind: 'var', name: t.text, line: t.line }; }
+    if (t.kind === 'ident') {
+      if (toks[pos + 1].kind === 'op' && toks[pos + 1].text === '(') fail(`a call must be the whole right-hand side of an assignment, as in y = ${t.text}(…);`);
+      pos++; seeVar(t.text); return { kind: 'var', name: t.text, line: t.line };
+    }
     if (at('input')) { pos++; expect('('); expect(')'); return { kind: 'input', line: t.line }; }
     if (at('(')) { pos++; const e = expr(); expect(')'); return e; }
     return fail(`expected an expression but found '${t.text}'`);
   }
 
   const body: Stmt[] = [];
-  while (peek().kind !== 'eof') body.push(stmt());
-  return { body, vars };
+  while (peek().kind !== 'eof') {
+    if (at('fun')) funs.push(fundecl());
+    else body.push(stmt());
+  }
+  for (const c of calls) {
+    const f = funs.find((g) => g.name === c.fn);
+    if (!f) fail(`unknown function ${c.fn}`, c.tok);
+    else if (f.params.length !== c.argc) fail(`${c.fn} takes ${f.params.length} argument${f.params.length === 1 ? '' : 's'}, not ${c.argc}`, c.tok);
+  }
+  return { body, vars: mainVars, funs };
 }

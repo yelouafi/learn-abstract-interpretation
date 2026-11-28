@@ -43,6 +43,7 @@ export interface Cfg {
 export const ENTRY = 'entry';
 
 export function buildCfg(p: Program): Cfg {
+  if (p.funs.length) throw new Error('the control-flow graphs of chapter 7 do not cover functions (see chapter 8)');
   const nodes: CfgNode[] = [{ key: ENTRY, name: 'X0', line: 0, kind: 'entry' }];
   programPoints(p).forEach((pt, i) => nodes.push({ key: pt.key, name: `X${i + 1}`, line: pt.line, kind: pt.kind }));
   const edges: CfgEdge[] = [];
@@ -64,6 +65,7 @@ export function buildCfg(p: Program): Cfg {
         edge(pos, to, { kind: 'assign', x: s.name, e: s.expr });
         return { at: to, pending: [] };
       }
+      case 'call': throw new Error('the control-flow graphs of chapter 7 do not cover function calls (see chapter 8)');
       case 'assert': {
         const to = pointKey('after', s.id);
         edge(pos, to, { kind: 'assume', c: s.cond });

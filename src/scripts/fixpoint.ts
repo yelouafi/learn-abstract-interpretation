@@ -14,7 +14,7 @@ import { abstractStates, concreteStates, type StateLattice } from '../lib/states
 import { SignDomain } from '../lib/domains/sign';
 import { Signs8Domain } from '../lib/domains/signs8';
 import { IntervalDomain } from '../lib/domains/interval';
-import { EXAMPLES, example } from '../lib/examples';
+import { BASIC_EXAMPLES as EXAMPLES, example } from '../lib/examples';
 import { createEditor, type Annotation } from './editor';
 import { h } from './dom';
 

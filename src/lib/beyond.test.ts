@@ -1,10 +1,10 @@
-// Chapter 9: taint (a non-numeric domain), products of domains, disjunctive states.
+// Chapter 10: taint (a non-numeric domain), products of domains, disjunctive states.
 import { describe, expect, it } from 'vitest';
 import type { Cond, Expr, Stmt } from './ast';
 import { parse } from './parser';
 import { analyze, analyzeStates } from './analyzer';
 import { collect } from './collecting';
-import { EXAMPLES, example } from './examples';
+import { BASIC_EXAMPLES as EXAMPLES, example } from './examples';
 import { domainById } from './domains';
 import { IntervalDomain, type Interval } from './domains/interval';
 import { TaintDomain, type Taint } from './domains/taint';
@@ -55,7 +55,7 @@ function runTagged(code: string, inputs: number[]) {
       if (s.kind === 'assign') { env[s.name] = ev(s.expr); mark(`after:${s.id}`); }
       else if (s.kind === 'assert') { if (!holds(s.cond)) throw new Error('assert'); mark(`after:${s.id}`); }
       else if (s.kind === 'if') { exec(holds(s.cond) ? s.then : s.else); mark(`exit:${s.id}`); }
-      else { mark(`head:${s.id}`); while (holds(s.cond)) { exec(s.body); mark(`head:${s.id}`); } mark(`exit:${s.id}`); }
+      else if (s.kind === 'while') { mark(`head:${s.id}`); while (holds(s.cond)) { exec(s.body); mark(`head:${s.id}`); } mark(`exit:${s.id}`); }
     }
   };
   try { exec(p.body); } catch { /* the states seen before stopping still count */ }

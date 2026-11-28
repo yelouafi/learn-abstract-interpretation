@@ -13,6 +13,11 @@ export default defineConfig({
   base,
   trailingSlash: 'ignore',
   integrations: [mdx()],
+  // Chapter 8 (procedures) was inserted later: keep the old addresses of the chapters after it working.
+  redirects: {
+    '/chapters/08-relational': `${base}/chapters/09-relational/`,
+    '/chapters/09-beyond': `${base}/chapters/10-beyond/`,
+  },
   markdown: {
     shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' } },
     processor: unified({

@@ -46,7 +46,13 @@ export interface StateLattice<S> {
 
 export type AEnv<V> = Record<string, V> | null;
 
-export function abstractStates<V>(D: ValueDomain<V>, vars: string[]): StateLattice<AEnv<V>> {
+/** The non-relational state lattice, which can also evaluate an expression to an abstract value. */
+export interface AbstractStates<V> extends StateLattice<AEnv<V>> {
+  /** The abstract value of e in a (non-⊥) state. Alarms go to `report` if given. */
+  evaluate(env: Record<string, V>, e: Expr, report?: Alarm[], stmtId?: number): V;
+}
+
+export function abstractStates<V>(D: ValueDomain<V>, vars: string[]): AbstractStates<V> {
   const smash = (env: Record<string, V>): AEnv<V> =>
     Object.values(env).some((v) => D.leq(v, D.bottom)) ? null : env;
 
@@ -71,7 +77,8 @@ export function abstractStates<V>(D: ValueDomain<V>, vars: string[]): StateLatti
     }
   };
 
-  const L: StateLattice<AEnv<V>> = {
+  const L: AbstractStates<V> = {
+    evaluate: (env, e, report, stmtId) => evalE(e, env, report, stmtId),
     bottom: null,
     init: Object.fromEntries(vars.map((x) => [x, D.fromConst(0)])),
     isBottom: (s) => s === null,

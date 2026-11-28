@@ -242,7 +242,8 @@ This split lets the rest of the course change one thing at a time. Later chapter
 - chapter 5: why the solver's "repeat until nothing changes" gives the right answer;
 - chapter 6: intervals, a value domain that forces the solver to handle loops differently;
 - chapter 7: a solver built for real programs;
-- chapter 8: a different abstract state, one that records relations between variables.
+- chapter 8: functions, which the solver must learn to cross;
+- chapter 9: a different abstract state, one that records relations between variables.
 
 ## Try it
 
@@ -264,7 +265,7 @@ Load **Countdown**, **Absolute value**, **Copy then subtract** and **Squares are
 
 **1. The domain cannot express the property.** In *Countdown*, `y` starts at $0$ and becomes $+$ in the loop, so at the loop head it is $0 \sqcup + = \top$. The fact we need, $y \ge 0$, has no name in our lattice. Same for *Absolute value*: on the `else` branch, `x >= 0` refines $\top$ to “$0$ or $+$”, which rounds up to $\top$. *Fix: a richer domain* (exercise 3).
 
-**2. Relations between variables are lost.** In *Copy then subtract*, `y = x` makes both $\top$, and $\top - \top = \top$. The analyzer forgot that `y` *is* `x`. In *Squares*, `x * x` is computed as "some $\top$ times some $\top$", as if the two operands were independent. *Fix: relational domains* (chapter 8), or smarter expression handling.
+**2. Relations between variables are lost.** In *Copy then subtract*, `y = x` makes both $\top$, and $\top - \top = \top$. The analyzer forgot that `y` *is* `x`. In *Squares*, `x * x` is computed as "some $\top$ times some $\top$", as if the two operands were independent. *Fix: relational domains* (chapter 9), or smarter expression handling.
 
 **3. The analysis is non-compositional with tests.** As noted above, `x + 1 > 0` does not refine `x`. *Fix: backward evaluation of expressions.*
 

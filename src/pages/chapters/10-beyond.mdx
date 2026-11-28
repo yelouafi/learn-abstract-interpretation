@@ -1,6 +1,6 @@
 ---
 layout: ../../layouts/Chapter.astro
-slug: 09-beyond
+slug: 10-beyond
 ---
 import Insight from '../../components/Insight.astro';
 import Exercise from '../../components/Exercise.astro';
@@ -9,7 +9,7 @@ import InTheCode from '../../components/InTheCode.astro';
 import AnalyzerMap from '../../components/AnalyzerMap.astro';
 import Playground from '../../components/Playground.astro';
 
-Every domain so far described integers: their sign, their range, their differences. Nothing in the theory needed that. A Galois connection relates *any* set of concrete things to *any* lattice of descriptions, and the solver only asks the layers below it to assign, filter, join and compare. This last chapter uses that freedom. First, a property that isn't about values at all (where data comes from). Then, an abstract state that keeps several cases instead of one. Then, a quick look at the things real programs have and Tiny lacks: `null`, pointers and procedures. It ends with a tour of the analyzers used in industry and a map of where to go next.
+Every domain so far described integers: their sign, their range, their differences. Nothing in the theory needed that. A Galois connection relates *any* set of concrete things to *any* lattice of descriptions, and the solver only asks the layers below it to assign, filter, join and compare. This last chapter uses that freedom. First, a property that isn't about values at all (where data comes from). Then, an abstract state that keeps several cases instead of one. Then, a quick look at two things real programs have and Tiny lacks, `null` and pointers, and at what procedures look like at scale. It ends with a tour of the analyzers used in industry and a map of where to go next.
 
 ## Taint: where does a value come from?
 
@@ -143,14 +143,9 @@ An allocation site inside a loop creates many concrete objects, but the analysis
 
 Points-to analyses also come with their own precision/cost dial. **Andersen's** analysis treats `p = q` as "everything q points to, p may point to" (cubic time in the worst case). **Steensgaard's** treats it as "p and q point to the same things" and merges them (almost linear time, coarser). Production tools pick a point between them, often per part of the program.
 
-## Procedures
+## Procedures, at scale
 
-Tiny has no procedures either. With them, the solver has a new choice to make at each call:
-
-- **Re-analyze the callee for every call site**, with that call's arguments. Precise, but exponential if calls are nested deeply, and it never ends on recursion without widening.
-- **Compute a summary** of each procedure once, a function from abstract input to abstract output, and apply it at every call. Recursion becomes one more fixpoint, over summaries. Scalable, but a summary must cover all callers at once.
-
-Between the two, **context sensitivity** keeps a little of the calling context: the last call site, or the last $k$ of them ($k$-CFA), or the abstract value of the arguments. It's the same dial again: more context, more precision, more cost. Meta's Infer is built around summaries: each procedure is analyzed once, independently of its callers, which is what lets it analyze only the code changed by a commit.
+Chapter 8 gave Tiny functions, and three ways to analyze calls: inlining, one summary per function, and one per call site. Real tools meet two more problems there. First, size: a program has tens of thousands of functions, many called from code the tool never sees (libraries, callbacks). Meta's Infer computes the summary of each procedure independently of its callers, bottom-up from the summaries of the procedures it calls. So a commit only needs the changed procedures, and those that call them, to be analyzed again. Second, pointers: a summary must also say what the call does to the heap, which objects it reads and writes. Infer's summaries are separation-logic formulas computed by bi-abduction (see the reading list).
 
 ## A tour of industrial analyzers
 
@@ -179,15 +174,16 @@ Each chapter added one piece:
 5. **Fixpoints:** programs as equations, Kleene iteration, and the transfer theorem that makes local soundness global.
 6. **Intervals:** infinite height, widening to force termination, narrowing to win back precision.
 7. **The engine:** control-flow graphs, worklists, iteration orders, and a solver independent of the domain.
-8. **Relations:** zones, closure as shortest paths, and the hierarchy up to polyhedra.
-9. **Beyond numbers:** instrumented semantics, products, disjunctions, and the heap.
+8. **Procedures:** inlining, summaries, call-site contexts, and recursion as one more fixpoint.
+9. **Relations:** zones, closure as shortest paths, and the hierarchy up to polyhedra.
+10. **Beyond numbers:** instrumented semantics, products, disjunctions, and the heap.
 
 To go further, pick a direction:
 
 - **Theory:** Cousot's *Principles of Abstract Interpretation*. With this course behind you, its chapters on Galois connections, fixpoints, widening and reduced products should read as precise versions of things you've already seen running.
-- **Numerical domains in depth:** Miné's tutorial (chapter 6 and 8 readings), then the APRON and ELINA libraries.
+- **Numerical domains in depth:** Miné's tutorial (chapter 6 and 9 readings), then the APRON and ELINA libraries.
 - **Building analyzers for real languages:** Rival & Yi for the overall architecture; Møller & Schwartzbach (free online) for dataflow, pointer and interprocedural analysis.
-- **Hands-on projects with this code:** add a reduced product of intervals and parity; add `break` to Tiny (chapter 7, exercise 4); implement octagons on top of the zone code (chapter 8, exercise 5); add a "program counter" label to taint so that it catches implicit flows (exercise 2 below).
+- **Hands-on projects with this code:** add a reduced product of intervals and parity; add `break` to Tiny (chapter 7, exercise 4); implement octagons on top of the zone code (chapter 9, exercise 5); add a "program counter" label to taint so that it catches implicit flows (exercise 2 below).
 
 ## Exercises
 
