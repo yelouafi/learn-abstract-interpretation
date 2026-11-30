@@ -1,0 +1,72 @@
+---
+// Runs Lam programs and steps through their type equations (chapters 11 and 12).
+interface Props {
+  example?: string;
+  examples?: string;
+  /** Comma list of tabs: run, mono, copies, poly, polyrec. */
+  modes?: string;
+  mode?: string;
+  /** Polymorphic recursion: iterations before widening. */
+  widen?: string;
+  caption?: string;
+}
+const { example, examples, modes, mode, widen, caption } = Astro.props;
+---
+<figure class="pg-figure wide">
+  <ai-types data-example={example} data-examples={examples} data-modes={modes} data-mode={mode} data-widen={widen}>
+    <noscript>This widget needs JavaScript.</noscript>
+  </ai-types>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+  import '../scripts/types-widget';
+</script>
+
+<style is:global>
+  ai-types {
+    display: block; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    background: var(--surface); font-family: var(--sans); font-size: 0.9rem; line-height: 1.45;
+  }
+  ai-types .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.55rem 0.7rem; background: var(--bg-soft); border-bottom: 1px solid var(--border); }
+  ai-types .toolbar[hidden] { display: none; }
+  ai-types .toolbar.sub { background: var(--surface); padding-top: 0.4rem; padding-bottom: 0.4rem; }
+  ai-types select, ai-types button {
+    font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.25rem 0.5rem; max-width: 100%;
+  }
+  ai-types select { min-width: 0; flex: 0 1 15rem; }
+  ai-types button { cursor: pointer; }
+  ai-types button:hover { border-color: var(--accent); }
+  ai-types .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  ai-types .tabs button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: white; }
+  ai-types button.play { background: var(--accent); border-color: var(--accent); color: white; min-width: 5.5rem; }
+  ai-types .stepper { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--border); }
+  ai-types .stepper:empty { display: none; }
+  ai-types .stepper input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+  ai-types .counter { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 6.5rem; text-align: right; }
+  ai-types .editor { border-bottom: 1px solid var(--border); }
+  ai-types .panel { padding: 0.6rem 0.9rem 0.8rem; }
+  ai-types .status { margin: 0.2em 0 0.6em; font-weight: 600; min-height: 2.9em; }
+  ai-types .status.good, ai-types .hint.good { color: var(--ok); }
+  ai-types .status.bad, ai-types .hint.bad { color: var(--err); }
+  ai-types .hint { color: var(--muted); font-size: 0.84rem; margin: 0.3em 0 0.8em; }
+  ai-types .head { font-weight: 600; color: var(--muted); font-size: 0.8rem; margin: 0.4em 0 0.3em; text-transform: uppercase; letter-spacing: 0.04em; }
+  ai-types .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 1.4rem; }
+  @media (max-width: 760px) { ai-types .cols { grid-template-columns: minmax(0, 1fr); } }
+  ai-types .eqs { list-style: none; padding: 0; margin: 0 0 0.6em; font-family: var(--mono); font-size: 0.82rem; font-variant-ligatures: none; max-height: 32rem; overflow: auto; }
+  ai-types .eqs li { display: flex; flex-wrap: wrap; gap: 0 0.6em; padding: 0.12em 0.4em; border-radius: 4px; }
+  ai-types .eqs li.pending { color: var(--muted); }
+  ai-types .eqs li.changed { background: var(--accent-soft); }
+  ai-types .eqs li.failed { background: var(--err-soft); color: var(--err); }
+  ai-types .eqs li.group { font-family: var(--sans); font-weight: 600; color: var(--muted); font-size: 0.78rem; margin-top: 0.5em; padding-left: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+  ai-types .eqs li.group:first-child { margin-top: 0; }
+  ai-types .eqs .where, ai-types td.where { margin-left: auto; color: var(--muted); font-family: var(--sans); font-size: 0.76rem; }
+  ai-types table { width: 100%; border-collapse: collapse; font-size: 0.8rem; font-family: var(--mono); font-variant-ligatures: none; }
+  ai-types .unknowns { display: block; max-height: 32rem; overflow: auto; }
+  ai-types th { text-align: left; font-family: var(--sans); color: var(--muted); font-weight: 600; font-size: 0.76rem; padding: 0.15em 0.4em; }
+  ai-types td { padding: 0.12em 0.4em; vertical-align: top; }
+  ai-types td.lhs { font-weight: 700; color: var(--accent); }
+  ai-types tr.changed td { background: var(--accent-soft); }
+  ai-types .iters td { white-space: normal; }
+  ai-types .iters tr.stable td { background: var(--ok-soft); }
+</style>

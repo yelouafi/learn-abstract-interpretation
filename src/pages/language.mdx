@@ -3,7 +3,7 @@ layout: ../layouts/Page.astro
 title: The Tiny language
 ---
 
-Tiny is the language analyzed throughout this course. It is deliberately small: integers, arithmetic, `if`, `while` and `assert`, and from [chapter 8](../chapters/08-procedures/) on, functions. That is just enough to have every difficulty of real analysis (branches, loops, unknown inputs, calls) and nothing else.
+Tiny is the language analyzed throughout this course, except in chapters 10 and 11, which use a small functional language, [Lam](#lam-chapters-10-and-11). It is deliberately small: integers, arithmetic, `if`, `while` and `assert`, and from [chapter 8](../chapters/08-procedures/) on, functions. That is just enough to have every difficulty of real analysis (branches, loops, unknown inputs, calls) and nothing else.
 
 ## Example
 
@@ -103,13 +103,40 @@ The code is [on GitHub](https://github.com/yelouafi/learn-abstract-interpretatio
 | [`src/lib/domains/interval.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/interval.ts) | value domain: intervals, with widening and narrowing |
 | [`src/lib/domains/parity.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/parity.ts) | value domain: parity (even / odd) |
 | [`src/lib/domains/zones.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/zones.ts) | abstract state: zones (difference-bound matrices), the relational domain of chapter 9 |
-| [`src/lib/domains/taint.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/taint.ts) | value domain: taint (clean or tainted), chapter 10 |
-| [`src/lib/domains/product.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/product.ts) | value domain: the product of two value domains, chapter 10 |
+| [`src/lib/domains/taint.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/taint.ts) | value domain: taint (clean or tainted), chapter 12 |
+| [`src/lib/domains/product.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/product.ts) | value domain: the product of two value domains, chapter 12 |
 | [`src/lib/domains/index.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/domains/index.ts) | the list of value domains, and the generic α |
 | [`src/lib/states.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/states.ts) | abstract states: one abstract value per variable, or concrete sets of states |
-| [`src/lib/disjunctive.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/disjunctive.ts) | abstract state: up to k cases read as “or”, chapter 10 |
+| [`src/lib/disjunctive.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/disjunctive.ts) | abstract state: up to k cases read as “or”, chapter 12 |
 | [`src/lib/analyzer.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/analyzer.ts) | solver: the analyzer that walks the syntax tree (chapter 3), with inlining and summaries for calls (chapter 8) |
 | [`src/lib/equations.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/equations.ts) | solver: programs as equation systems, Kleene iteration (chapter 5) |
 | [`src/lib/cfg.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/cfg.ts) | control-flow graphs, depth-first search, weak topological order |
 | [`src/lib/worklist.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/worklist.ts) | solver: worklist and recursive (Bourdoncle) strategies (chapter 7) |
 | [`src/lib/soundness.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/soundness.ts) | checks analysis results against testing |
+| [`src/lib/lam/`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/) | Lam: parser, interpreter, types and unification, type equations, algorithm W with polymorphic recursion (chapters 10 and 11) |
+
+## Lam (chapters 10 and 11)
+
+Lam is a small piece of ML, used to show types as abstract interpretations. A program is a list of top-level definitions, optionally ending with an expression:
+
+```
+let id x = x
+let compose f g x = f (g x)
+let rec fact n = if n = 0 then 1 else n * fact (n - 1)
+let r = compose fact (fun n -> n + 1) 3
+```
+
+```
+program ::= item*
+item    ::= let [rec] x x* = expr [in expr] | expr
+expr    ::= let [rec] x x* = expr in expr
+          | fun x+ -> expr
+          | if expr then expr else expr
+          | expr op expr               op: * /, then + -, then = <> < <= > >=
+          | expr expr                  application, left associative, tighter than operators
+          | - expr | n | x | true | false | (expr) | (expr, expr)
+```
+
+- Values are integers, booleans, pairs and functions; `fst` and `snd` take pairs apart. Comments are written `(* like this *)`.
+- `let f x y = e` is short for `let f = fun x -> fun y -> e`. `let rec` must define a function.
+- Evaluation is eager (call by value). A run ends with a value, goes **wrong** (an operation on the wrong kind of value, like `1 + true`), crashes on a division by zero, or runs out of steps.

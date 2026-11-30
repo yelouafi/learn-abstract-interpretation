@@ -234,7 +234,7 @@ Zones express $x - y \le c$ but not $x + y \le c$. After `y = -x`, the relation 
 
 Each domain in the table contains the one above it: every interval constraint is a zone constraint, every zone constraint is an octagon constraint, and every octagon constraint is a linear inequality. So the analysis can only get more precise as you go down, and more expensive. Choosing a domain is a trade-off between precision and cost, decided by the properties you want to prove. Proving array accesses needs relations like $i < n$, so zones or octagons. Proving that an integer never overflows mostly needs bounds, so intervals with good widening.
 
-None of these domains can express a non-linear fact like $y = x^2$, or a non-convex one like $x \ne 0$ (two disjoint half-lines). Those need yet other domains, or a disjunction of several states (chapter 10).
+None of these domains can express a non-linear fact like $y = x^2$, or a non-convex one like $x \ne 0$ (two disjoint half-lines). Those need yet other domains, or a disjunction of several states (chapter 12).
 
 </Insight>
 

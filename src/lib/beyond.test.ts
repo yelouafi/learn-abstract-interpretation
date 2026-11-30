@@ -1,4 +1,4 @@
-// Chapter 10: taint (a non-numeric domain), products of domains, disjunctive states.
+// Chapter 12: taint (a non-numeric domain), products of domains, disjunctive states.
 import { describe, expect, it } from 'vitest';
 import type { Cond, Expr, Stmt } from './ast';
 import { parse } from './parser';

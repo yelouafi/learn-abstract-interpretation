@@ -1,4 +1,4 @@
-// The product of two value domains: track both properties side by side (chapter 10).
+// The product of two value domains: track both properties side by side (chapter 12).
 //
 // A pair (a, b) stands for the values described by a AND by b: γ(a, b) = γ(a) ∩ γ(b).
 // Every operation works component by component. The only interaction between the two

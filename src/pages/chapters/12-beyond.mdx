@@ -1,6 +1,6 @@
 ---
 layout: ../../layouts/Chapter.astro
-slug: 10-beyond
+slug: 12-beyond
 ---
 import Insight from '../../components/Insight.astro';
 import Exercise from '../../components/Exercise.astro';
@@ -9,7 +9,7 @@ import InTheCode from '../../components/InTheCode.astro';
 import AnalyzerMap from '../../components/AnalyzerMap.astro';
 import Playground from '../../components/Playground.astro';
 
-Every domain so far described integers: their sign, their range, their differences. Nothing in the theory needed that. A Galois connection relates *any* set of concrete things to *any* lattice of descriptions, and the solver only asks the layers below it to assign, filter, join and compare. This last chapter uses that freedom. First, a property that isn't about values at all (where data comes from). Then, an abstract state that keeps several cases instead of one. Then, a quick look at two things real programs have and Tiny lacks, `null` and pointers, and at what procedures look like at scale. It ends with a tour of the analyzers used in industry and a map of where to go next.
+Until chapter 10, every domain described integers: their sign, their range, their differences. Chapters 10 and 11 left integers for types, in another language. Nothing in the theory needed integers. A Galois connection relates *any* set of concrete things to *any* lattice of descriptions, and the solver only asks the layers below it to assign, filter, join and compare. This last chapter uses that freedom on Tiny again. First, a property that isn't about values at all (where data comes from). Then, an abstract state that keeps several cases instead of one. Then, a quick look at two things real programs have and Tiny lacks, `null` and pointers, and at what procedures look like at scale. It ends with a tour of the analyzers used in industry and a map of where to go next.
 
 ## Taint: where does a value come from?
 
@@ -161,7 +161,7 @@ The ideas of this course run in tools that check real software every day. A few 
 | **Mopsa** (Sorbonne Université) | C, Python | research analyzer for several languages | domains combined like building blocks, shared across languages |
 | **Goblint** (TU Munich, Univ. of Tartu) | C | data races and concurrency bugs | abstract interpretation of multithreaded programs |
 
-Abstract interpretation also appears where it isn't called that. Compilers compute value ranges to remove bounds checks and dead branches. Type checkers are abstract interpreters whose abstract values are types (Cousot, "Types as abstract interpretations", 1997). Verifiers for neural networks propagate boxes, zonotopes or polyhedra through the layers of a network to prove that small changes to an image can't change its label.
+Abstract interpretation also appears where it isn't called that. Compilers compute value ranges to remove bounds checks and dead branches. Type checkers are abstract interpreters whose abstract values are types (chapters 10 and 11). Verifiers for neural networks propagate boxes, zonotopes or polyhedra through the layers of a network to prove that small changes to an image can't change its label.
 
 ## What you have now
 
@@ -176,14 +176,17 @@ Each chapter added one piece:
 7. **The engine:** control-flow graphs, worklists, iteration orders, and a solver independent of the domain.
 8. **Procedures:** inlining, summaries, call-site contexts, and recursion as one more fixpoint.
 9. **Relations:** zones, closure as shortest paths, and the hierarchy up to polyhedra.
-10. **Beyond numbers:** instrumented semantics, products, disjunctions, and the heap.
+10. **Types:** types as abstract values, inference as equations solved by unification, and "well-typed programs cannot go wrong" as soundness.
+11. **Polymorphism:** copies or schemes for `let`, a summary that loses nothing, and polymorphic recursion as a fixpoint with widening.
+12. **Beyond numbers:** instrumented semantics, products, disjunctions, and the heap.
 
 To go further, pick a direction:
 
 - **Theory:** Cousot's *Principles of Abstract Interpretation*. With this course behind you, its chapters on Galois connections, fixpoints, widening and reduced products should read as precise versions of things you've already seen running.
 - **Numerical domains in depth:** Miné's tutorial (chapter 6 and 9 readings), then the APRON and ELINA libraries.
+- **Types:** Pierce's *Types and Programming Languages*, then Cousot's "Types as abstract interpretations" itself, which should now read as a map of chapters 10 and 11.
 - **Building analyzers for real languages:** Rival & Yi for the overall architecture; Møller & Schwartzbach (free online) for dataflow, pointer and interprocedural analysis.
-- **Hands-on projects with this code:** add a reduced product of intervals and parity; add `break` to Tiny (chapter 7, exercise 4); implement octagons on top of the zone code (chapter 9, exercise 5); add a "program counter" label to taint so that it catches implicit flows (exercise 2 below).
+- **Hands-on projects with this code:** add a reduced product of intervals and parity; add `break` to Tiny (chapter 7, exercise 4); implement octagons on top of the zone code (chapter 9, exercise 5); add a "program counter" label to taint so that it catches implicit flows (exercise 2 below); add lists to Lam, with `[]`, `::` and a `match`, and see how far let-polymorphism takes `map`.
 
 ## Exercises
 

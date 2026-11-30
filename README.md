@@ -17,7 +17,9 @@ analyzer for a tiny language one idea at a time, with interactive playgrounds an
 | 7 | Building a real analyzer (CFG, worklist) | ✅ |
 | 8 | Procedures | ✅ |
 | 9 | Relational domains | ✅ |
-| 10 | Beyond numbers | ✅ |
+| 10 | Types as abstract interpretations | ✅ |
+| 11 | Polymorphism | ✅ |
+| 12 | Beyond numbers | ✅ |
 
 ## Development
 
@@ -51,7 +53,12 @@ src/lib/            the analyzer, framework-free TypeScript with tests
   worklist.ts       worklist and recursive (Bourdoncle) solvers
   soundness.ts      checks analysis results against testing
   examples.ts       example programs used by pages and tests
-src/scripts/        browser code: CodeMirror editor, <ai-playground> element
+  lam/              Lam, the functional language of chapters 10 and 11:
+    parser.ts, interp.ts   syntax and the eager interpreter (values, wrong, crash)
+    types.ts               types with variables, unification, schemes
+    equations.ts           type inference as equations: monotypes, copies, schemes
+    infer.ts               algorithm W, polymorphic recursion by iteration + widening
+src/scripts/        browser code: CodeMirror editor, <ai-playground>, <ai-fixpoint>, <ai-types>, …
 src/components/     Playground, SignLattice, SignTables, Insight, Exercise, …
 src/pages/          the site (chapters are MDX with KaTeX math)
 ```

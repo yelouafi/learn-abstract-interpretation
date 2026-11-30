@@ -1,4 +1,4 @@
-// A small CodeMirror 6 editor for Tiny, with end-of-line annotations and line highlights.
+// A small CodeMirror 6 editor for Tiny (or Lam), with end-of-line annotations and line highlights.
 
 import { minimalSetup } from 'codemirror';
 import { EditorView, Decoration, WidgetType, lineNumbers, keymap, type DecorationSet } from '@codemirror/view';
@@ -15,6 +15,25 @@ const tiny = StreamLanguage.define<null>({
     if (stream.match(/^[0-9]+/)) return 'number';
     if (stream.match(/^[A-Za-z_][A-Za-z0-9_]*/)) return 'variableName';
     if (stream.match(/^(<=|>=|==|!=|&&|\|\||[-+*/<>=!])/)) return 'operator';
+    stream.next();
+    return null;
+  },
+});
+
+// Lam (chapters 11 and 12): ML-style keywords and (* nested-free *) comments.
+const lam = StreamLanguage.define<{ comment: boolean }>({
+  startState: () => ({ comment: false }),
+  token(stream, state) {
+    if (state.comment) {
+      if (stream.skipTo('*)')) { stream.pos += 2; state.comment = false; } else stream.skipToEnd();
+      return 'comment';
+    }
+    if (stream.eatSpace()) return null;
+    if (stream.match('(*')) { state.comment = true; return 'comment'; }
+    if (stream.match(/^(let|rec|in|fun|if|then|else|true|false)\b/)) return 'keyword';
+    if (stream.match(/^[0-9]+/)) return 'number';
+    if (stream.match(/^[A-Za-z_][A-Za-z0-9_']*/)) return 'variableName';
+    if (stream.match(/^(->|<>|<=|>=|[-+*/<>=,])/)) return 'operator';
     stream.next();
     return null;
   },
@@ -79,7 +98,7 @@ const theme = EditorView.theme({
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { background: 'var(--accent-soft) !important' },
 });
 
-export function createEditor(parent: HTMLElement, doc: string, onChange: (doc: string) => void) {
+export function createEditor(parent: HTMLElement, doc: string, onChange: (doc: string) => void, language: 'tiny' | 'lam' = 'tiny') {
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -88,7 +107,7 @@ export function createEditor(parent: HTMLElement, doc: string, onChange: (doc: s
         minimalSetup,
         lineNumbers(),
         keymap.of([indentWithTab]),
-        tiny,
+        language === 'lam' ? lam : tiny,
         syntaxHighlighting(highlight),
         decorField,
         theme,

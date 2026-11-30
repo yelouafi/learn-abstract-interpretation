@@ -1,0 +1,258 @@
+---
+layout: ../../layouts/Chapter.astro
+slug: 10-types
+---
+import Insight from '../../components/Insight.astro';
+import Exercise from '../../components/Exercise.astro';
+import Deeper from '../../components/Deeper.astro';
+import InTheCode from '../../components/InTheCode.astro';
+import TypeLab from '../../components/TypeLab.astro';
+
+Every analysis so far described integers: their sign, their range, the differences between them. The type checker of your favourite language looks like a different kind of tool, with its own rules and its own vocabulary. It isn't. In 1997, Patrick Cousot showed that type systems are abstract interpretations: start from the semantics of a language, abstract values by their types, and the familiar typing rules come out, **sound by construction** ("Types as abstract interpretations", POPL 1997).
+
+This chapter and the next follow that paper, in the course's own vocabulary. You'll see that type inference is the plan of chapter 5 again: **write equations**, one unknown per piece of the program, then **solve them**, from ⊥ up. Only the domain and the solver change. This chapter covers types with no polymorphism (*monotypes*). The next one adds polymorphism, and with it the chapter 8 question of copies and summaries, and a fixpoint that needs widening.
+
+## Lam, a small functional language
+
+Tiny can't serve here: all its values are integers, so it has nothing for types to tell apart. We need a language with several kinds of values, functions among them. **Lam** is a small piece of ML:
+
+```
+let double x = x + x
+let compose f g x = f (g x)
+let rec fact n =
+  if n = 0 then 1 else n * fact (n - 1)
+let r = compose double fact 3
+```
+
+- A program is a list of top-level definitions `let name = ...`, optionally ending with an expression. Its result is the last one.
+- Values are integers, booleans, pairs `(a, b)` and functions. `fst` and `snd` take a pair apart.
+- `fun x -> e` is a function, and `f x` applies it. `let f x y = e` is short for `let f = fun x -> fun y -> e`. Application binds tighter than operators: `f x + 1` is `(f x) + 1`.
+- Inside an expression, `let x = e1 in e2` names a value, and `let rec` defines a recursive function.
+- Arithmetic is `+ - * /`, comparisons are `= <> < <= > >=`, and `if b then e1 else e2` needs a boolean `b`. Comments are written `(* like this *)`.
+- Evaluation is **eager**, as in ML: the argument of a call, and the definition of a `let`, are computed before they are used.
+
+The widget below runs Lam programs. Pick an example, or write your own. The other tabs are for later in this chapter.
+
+<TypeLab modes="run,mono" mode="run" example="double" examples="double,apply,fact,pairs,wrong,false-alarm,div,id" />
+
+## Going wrong
+
+Running a Lam program can end in four ways:
+
+1. **a value**, like `8` in *A first function*;
+2. **wrong**: an operation got a value of the wrong kind. `1 + true`, `3 4` (applying a number) and `if 2 then ...` all go wrong. Try *Going wrong*;
+3. **a crash that isn't about kinds**: `10 / 0` divides by zero. Try *What types don’t see*;
+4. **no answer**: the program runs forever (the widget gives up after 200,000 steps).
+
+Cousot's paper writes the "wrong" result ω, and makes it a value of the semantics, so that the semantics can talk about it. Tiny never went wrong this way: every value was an integer, and every operation accepted integers. What Tiny's analyses looked for were errors about *which* integer: dividing by zero, failing an assertion.
+
+The question of this chapter is: **can this program go wrong?** As always, the exact answer is undecidable (chapter 1), so we'll compute a sound approximation. A program that the analysis accepts must never go wrong. A program it rejects may or may not go wrong in practice: rejections can be false alarms.
+
+## Types are abstract values
+
+Here is the abstraction. A type stands for a set of values:
+
+$$
+\begin{aligned}
+\gamma(\texttt{int}) &= \{\dots, -1, 0, 1, \dots\} \\
+\gamma(\texttt{bool}) &= \{\texttt{true}, \texttt{false}\} \\
+\gamma(\tau_1 \texttt{ * } \tau_2) &= \text{the pairs } (a, b) \text{ with } a \in \gamma(\tau_1),\ b \in \gamma(\tau_2) \\
+\gamma(\tau_1 \texttt{ -> } \tau_2) &= \text{the functions that, given any } a \in \gamma(\tau_1), \text{ return a value of } \gamma(\tau_2) \text{ or never return}
+\end{aligned}
+$$
+
+For a program, "having type $\tau$" means: its result is in $\gamma(\tau)$, or it doesn't terminate. Cousot's paper adds "no answer" to every $\gamma(\tau)$ to say this. Two remarks:
+
+- **ω is in no γ(τ).** So if the analysis proves that a program has a type, the program can't go wrong. This is Milner's famous slogan, **"well-typed programs cannot go wrong"** (1978). In this course's terms, it is just the soundness of the abstraction: the program's real behaviour is inside γ of what the analysis found, and ω isn't in there.
+- **Types say nothing about termination**, since "no answer" is in every γ. And they say nothing about *which* integer, so they can't see a division by zero: `crash` in *What types don’t see* has type `int -> int`, and still crashes.
+
+Functions are the new thing. Intervals described a set of numbers by its bounds. A type describes a set of *functions* by what they do to types: `int -> int` keeps every function that maps integers to integers, whatever it computes. Like the non-relational abstraction of chapter 2, it describes the parts separately: what's lost is the link between *which* input gives *which* output.
+
+<Insight title="programs have sets of types, read as “and”">
+
+A program can have several types. `fun x -> x` has type `int -> int`, and `bool -> bool`, and `(int -> int) -> (int -> int)`, and every type of the form $\tau \texttt{ -> } \tau$. So Cousot takes as abstract value a **set of types** $T$, read as a conjunction: the program has *all* of them,
+
+$$
+\gamma(T) = \bigcap_{\tau \in T} \gamma(\tau), \qquad \gamma(\emptyset) = \text{everything}.
+$$
+
+More types means more information, so the abstract order is reverse inclusion: $T_1 \sqsubseteq T_2$ when $T_1 \supseteq T_2$. With it, sets of programs and sets of types form a **Galois connection** (chapter 4), $\langle \wp(\text{programs}), \subseteq \rangle \rightleftarrows \langle \wp(\text{types}), \supseteq \rangle$. Its α gives the best abstraction: $\alpha(P)$ is the set of every type that every program of $P$ has.
+
+The empty set of types is ⊤: no information. γ(⊤) contains programs that go wrong, so ⊤ is the **alarm**: "this may go wrong". That's what a type error is.
+
+</Insight>
+
+In the paper, types also come with an *environment*, which gives the types of the free variables. The type of `x + 1` depends on the type of `x`. We'll keep that implicit: the equations below give every variable an unknown of its own.
+
+## The equations: one unknown per piece of program
+
+In chapter 5, a program became equations with one unknown per **program point**: the state there. A functional program has no statements and no program points. It's one big expression. So we give one unknown to each **subterm**: $T_n$ is the type of the $n$-th piece of the program, and each variable binder (a parameter `x`) gets one too. Each construct gives equations between them:
+
+| construct | equations | what they say |
+| --- | --- | --- |
+| `3` | $T_n = \texttt{int}$ | a number is an integer |
+| `x` | $T_n = T_x$ | a use of `x` has the type of its binder |
+| `fun x -> e` | $T_n = T_x \texttt{ -> } T_e$ | a function from `x` to the body's type |
+| `e1 e2` | $T_{e_1} = T_{e_2} \texttt{ -> } T_n$ | `e1` must be a function, taking what `e2` is, and returning $T_n$ |
+| `e1 + e2` | $T_{e_1} = \texttt{int}$, $T_{e_2} = \texttt{int}$, $T_n = \texttt{int}$ | (`<` and friends give $T_n = \texttt{bool}$) |
+| `if c then a else b` | $T_c = \texttt{bool}$, $T_n = T_a$, $T_n = T_b$ | both branches have the type of the `if` |
+| `(a, b)` | $T_n = T_a \texttt{ * } T_b$ | |
+| `let x = e1 in e2` | $T_n = T_{e_2}$, and each use of `x` equals $T_{e_1}$ | for now: one type for all uses |
+| `let rec f = e1 in e2` | $T_f = T_{e_1}$ | `f` has the same type inside and outside |
+
+Each line is a typing rule in disguise. The rule for application in the paper reads "if $e_1$ has type $m_1 \texttt{ -> } m_2$ and $e_2$ has type $m_1$, then $e_1(e_2)$ has type $m_2$". The equation $T_{e_1} = T_{e_2} \texttt{ -> } T_n$ says the same thing about unknowns.
+
+Here is `let double x = x + x`, with its five unknowns:
+
+```
+T1 = T2 -> T3       fun x -> x + x       (T2 is the parameter x)
+T3 = int            the result of +
+T4 = int            the left operand of +, the first x
+T5 = int            the right operand, the second x
+T4 = T2             the first x is the parameter
+T5 = T2             so is the second
+```
+
+Pick the **Monotypes** tab and the example *A first function* to see these equations, and the others for `four` and `eight`:
+
+<TypeLab modes="mono,run" mode="mono" example="double" examples="double,apply,fact,pairs,wrong,false-alarm,id,lambda-bound" />
+
+## Solving: from ⊥ up, by unification
+
+What is an unknown worth before any equation has been used? Nothing is required of it, so it could have any type: it **has every type**. That's the most informative value possible, the ⊥ of the lattice. The program `let rec loop x = loop x` really has every type of the form $\tau_1 \texttt{ -> } \tau_2$: it never returns, so it never returns something of the wrong type.
+
+Then the equations are taken one at a time, and each one moves unknowns up just as much as it must. Step through *A first function*:
+
+1. `T1 = T2 -> T3`: $T_1$ was ⊥, it becomes $T_2 \texttt{ -> } T_3$. It's still partly unknown, but it's now a function.
+2. `T3 = int`, `T4 = int`, `T5 = int`: three unknowns become `int`.
+3. `T4 = T2`: $T_4$ is already `int`, so $T_2$ must be `int` too. Now $T_1$, which was $T_2 \texttt{ -> } T_3$, reads `int -> int`.
+4. `T5 = T2`: both sides are `int` already. Nothing changes.
+
+Each step finds the **least** type that satisfies the equation, given what's known. With `int` on one side and an unknown $T$ on the other, it's $T := \texttt{int}$. With $T_2 \texttt{ -> } T_3$ against $\texttt{int -> bool}$, it's $T_2 := \texttt{int}$ and $T_3 := \texttt{bool}$. The procedure that computes this is **unification** (Robinson, 1965). It fails in two cases:
+
+- **a clash**: `int` against `bool`, or `int` against a function type. No type is both. The program gets ⊤, a type error. Try *Going wrong*: `inc true` makes `int = bool`.
+- **a cycle**: $T = T \texttt{ -> } U$ has no finite solution, since $T$ would contain itself. `let self x = x x` fails this way. Unification checks for it with the **occurs check**.
+
+<Insight title="types with variables form a lattice, and unification is its join">
+
+Read the unknowns as **type variables**, and order types by "is an instance of": $\tau_1 \sqsubseteq \tau_2$ when $\tau_2$ is $\tau_1$ with some variables replaced by types. `T -> T` ⊑ `int -> int`, and `T -> U` ⊑ `T -> T`. With a top element ⊤ added for failure, this is a lattice, in which:
+
+- **⊥ is a lone variable** $T$: every type is an instance of it;
+- **the join $\tau_1 \sqcup \tau_2$ is their most general common instance**, which is what unification computes; for example, `int -> T` ⊔ `U -> bool` = `int -> bool`;
+- **⊤ is failure**: `int` ⊔ `bool` = ⊤.
+
+Each equation $A = B$ replaces both sides by $A \sqcup B$. That's the join at a merge point of chapter 3, except that here every equation is a merge.
+
+Cousot calls this the **Herbrand abstraction**, after terms in logic. He draws the order the other way up: there, a type stands for the set of its instances, so unification is the meet, and a lone variable is at the top. The two pictures are the same lattice turned upside down. This course puts the most informative value at the bottom, so unification is a join.
+
+</Insight>
+
+### Where did the iteration go?
+
+In chapter 5, solving meant going around the equations again and again until nothing changed. Here, each equation is used **once**, in a single pass, even for `let rec fact`, whose equations go round in a cycle: `fact`'s type depends on the type of its body, which calls `fact`. Step through *Recursion: factorial* in the widget above to see it.
+
+The reason is that unification doesn't approximate. When it meets $T_{fact} = T_n \texttt{ -> } T_{body}$, it doesn't evaluate the right-hand side with the current values and hope for stability. It **records the equation itself** in the solution, as a substitution, so any later fact about $T_n$ reaches $T_{fact}$ automatically. It's like solving $x = y + 1,\ y = 2$ by substitution instead of by iteration. That works because the equations only build types from pieces, never compute with them. Chapter 11 will meet a fixpoint that unification can't solve in one step, and iteration will come back.
+
+### Variables lose nothing
+
+Pick *Functions as values*: `apply` gets the type `('a -> 'b) -> 'a -> 'b`, where the unknowns that no equation constrained are renamed `'a`, `'b`, as ML prints them. What does this type mean? Its **instances**: `(int -> int) -> int -> int`, `(bool -> int) -> bool -> int`, and so on. Each is a type that `apply` really has.
+
+Hindley proved (1969) that the solution is **principal**: every type of the program is an instance of it, and every instance is a type of the program. So the type with variables isn't an approximation of the set of the program's types. It's an exact, finite description of that infinite set. Cousot's paper states this as an **exact abstraction**: in the vocabulary of chapter 4, nothing is lost going from "the set of monotypes of the program" to "the principal type".
+
+Compare with intervals: $[0, 10]$ describes $\{0, 1, \dots, 10\}$ exactly, but $\{0, 10\}$ also gets $[0, 10]$, and the hole is lost. Type variables never lose like that. The precision of monotypes is lost earlier, in the rules themselves.
+
+## Where the precision goes
+
+The analysis is sound, so every program it accepts is safe. The price, as always, is false alarms. Every example below runs without going wrong, and is rejected:
+
+- **Values are forgotten.** *A false alarm*: `pick true + 1` is `1 + 1`, but `pick b = if b then 1 else false` must have one result type, and `int` ⊔ `bool` = ⊤. The type system can't see that `b` is `true` here, just as intervals couldn't see that $x - x$ is 0 (the dependency problem of chapter 6). Cousot calls "both branches of a conditional should have the same type" an "even more debatable" approximation.
+- **One type per name.** *One identity, two uses*: `id 1` makes `id : int -> int`, then `id true` needs `bool -> bool`: ⊤. Each use of `id` adds its equations to the same unknowns, like the calls of chapter 8 that shared one copy of a function. Look also at `compose` in *Functions as values*: in the **Monotypes** tab its final type is `(int -> bool) -> (int -> int) -> int -> bool`, fixed by its one use, not the general type it could have.
+- **One type per parameter.** *A parameter used twice*: `both f = (f 1, f true)`, called with the identity. Inside `both`, `f` is a parameter, so it has one type.
+
+The second one is common enough that ML doesn't live with it: that's chapter 11. The third one ML does live with, and the next chapter explains why.
+
+## The type checker, in this course's words
+
+| analyzer for Tiny | type inference for Lam |
+| --- | --- |
+| one unknown per program point | one unknown per subterm |
+| abstract state: one abstract value per variable | a type, with variables |
+| ⊥: unreachable, nothing known yet | a lone type variable: nothing required yet |
+| join at merge points | unification, at every equation |
+| ⊤ for a variable: alarm, a value may be bad | ⊤: no type, the program may go wrong |
+| Kleene iteration, several passes | one pass: unification solves exactly |
+| soundness: γ covers every reachable state | well-typed programs cannot go wrong |
+
+What Cousot adds to the type theorists' version is the *direction* of the work. Type theory usually starts from rules, then proves them sound. Abstract interpretation starts from the semantics and the Galois connection, and derives the rules: the best abstract operator $\alpha \circ f \circ \gamma$ of chapter 4, simplified until it reads like a rule. The paper also explains why type error messages often puzzle people: the rules are $T[\![e]\!]$, but programmers reason about what the program does, $\alpha(C[\![e]\!])$, and the two differ exactly on the false alarms.
+
+## Exercises
+
+<Exercise n={1} title="equations by hand">
+
+Write the equations of `let apply f x = f x` (unknowns: one for each of the two `fun`, one for each binder `f` and `x`, one for the application, and one for each use of `f` and `x`). Solve them by hand, in order. What's the type? Check with the widget, example *Functions as values*.
+
+<Fragment slot="solution">
+
+With $T_1$ for `fun f -> fun x -> f x`, $T_2$ for the binder `f`, $T_3$ for `fun x -> f x`, $T_4$ for the binder `x`, $T_5$ for `f x`, $T_6$ and $T_7$ for the uses of `f` and `x`:
+
+$T_1 = T_2 \texttt{ -> } T_3$, $T_3 = T_4 \texttt{ -> } T_5$, $T_6 = T_7 \texttt{ -> } T_5$, $T_6 = T_2$, $T_7 = T_4$.
+
+Solving in order: $T_1 := T_2 \texttt{ -> } T_3$, $T_3 := T_4 \texttt{ -> } T_5$, $T_6 := T_7 \texttt{ -> } T_5$. Then $T_6 = T_2$ sets $T_2 := T_7 \texttt{ -> } T_5$, and $T_7 = T_4$ sets $T_7 := T_4$. In the end $T_1 = (T_4 \texttt{ -> } T_5) \texttt{ -> } T_4 \texttt{ -> } T_5$, printed `('a -> 'b) -> 'a -> 'b`. Which of two unknowns gets replaced by the other is an arbitrary choice: it changes names, never the solution.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={2} title="a cycle">
+
+Type `let self x = x x` by hand. Then write a program that uses `self` and never goes wrong. Is the rejection a false alarm?
+
+<Fragment slot="solution">
+
+With $T_x$ for the parameter: the application `x x` gives $T_x = T_x \texttt{ -> } T_r$. Unification would have to set $T_x$ to a type that contains $T_x$, and fails the occurs check. Yet `let r = self (fun y -> y)` evaluates `(fun y -> y) (fun y -> y)`, the identity, without going wrong. So it's a false alarm. Languages with **recursive types** accept `self`, by allowing infinite types like $T = T \texttt{ -> } U$, which in Cousot's paper is one more step down the hierarchy of type systems.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={3} title="order doesn't matter">
+
+The widget solves the equations in the order they are written. Would another order give a different type? A different result: accepted or rejected? (Think of what each equation does in the lattice.)
+
+<Fragment slot="solution">
+
+No to both. Each equation replaces two types by their join, and the join is associative and commutative: the final solution is the join of all the constraints, whatever the order. Only the *intermediate* values differ, and, when the program is rejected, *which* equation is the first to fail. That's why two compilers can report the same type error at different places, and why a type error message can point far from the real mistake: the conflict is between two equations, and the solver blames the second one it meets.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={4} title="what types don't see">
+
+`let crash n = 10 / (n - n)` has type `int -> int`. Which analysis of this course would warn about it? Could a type system with "zero" and "non-zero" integer types do it, and what would it cost?
+
+<Fragment slot="solution">
+
+Signs and intervals can't: for them, $n - n$ can be anything, because they treat the two `n` as independent (the dependency problem of chapter 6). A relational domain (chapter 9) knows that a variable equals itself, so it can find $n - n = 0$ if its transfer function for `-` uses that. A type system could split `int` into `zero` and `nonzero`, with `/` requiring `nonzero` on the right. Then `n - n` would need a type, and the sign table of `-` gives ⊤ again (`int`): the type system would reject *every* division by a computed value, including the safe ones. Refinement types and dependent types go in this direction, and pay for it with programmer annotations or harder inference: the usual precision/cost dial.
+
+</Fragment>
+</Exercise>
+
+<Deeper>
+
+- **P. Cousot, "Types as abstract interpretations" (POPL 1997)**: the paper this chapter and the next follow. Sections 2–5 define the language, its semantics with ω, and the monotype system; section 11 is the Herbrand abstraction, section 13 Hindley's types as an exact abstraction. The notation is dense: read it after these chapters.
+- **R. Milner, "A theory of type polymorphism in programming" (1978)**: the type system of ML, its soundness theorem ("well-typed programs cannot go wrong"), and the inference algorithm W.
+- **J. R. Hindley, "The principal type-scheme of an object in combinatory logic" (1969)** and **J. A. Robinson, "A machine-oriented logic based on the resolution principle" (1965)**: principal types, and unification.
+- **B. Pierce, *Types and Programming Languages*, chapter 22**: type reconstruction as constraint generation and unification, exactly the two steps of this chapter, with proofs.
+- **A. Wright & M. Felleisen, "A syntactic approach to type soundness" (1994)**: the other standard way to prove soundness, by steps of the operational semantics instead of by abstraction.
+
+</Deeper>
+
+<InTheCode>
+
+The code for this chapter and the next:
+
+- [`src/lib/lam/parser.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/parser.ts) and [`ast.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/ast.ts): the syntax of Lam
+- [`src/lib/lam/interp.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/interp.ts): the eager interpreter, with its four outcomes
+- [`src/lib/lam/types.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/types.ts): types with variables, and unification
+- [`src/lib/lam/equations.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/equations.ts): the equations of a program, and their step-by-step solution
+- [`src/lib/lam.test.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam.test.ts): soundness against the interpreter on random programs, and the claims of this chapter
+
+</InTheCode>

@@ -1,5 +1,5 @@
 // Disjunctive states: keep up to k abstract states side by side instead of joining them
-// (chapter 10). A state is a list of non-⊥ states of an underlying lattice L, read as "or".
+// (chapter 12). A state is a list of non-⊥ states of an underlying lattice L, read as "or".
 //
 // Joining two lists concatenates them, so the two branches of an `if` stay separate.
 // Past k cases, everything is joined into one, as before. Loops use widening, which
