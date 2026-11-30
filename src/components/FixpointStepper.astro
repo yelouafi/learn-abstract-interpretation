@@ -6,12 +6,16 @@ interface Props {
   strategy?: 'jacobi' | 'in-order';
   widen?: 'off' | '1' | '3';
   narrow?: 'on' | 'off';
+  /** Comma list of the domains offered. */
+  domains?: string;
+  /** Programs with functions: how many copies of a function's equations. */
+  calls?: 'summary' | 'site' | 'site2' | 'inline';
   caption?: string;
 }
-const { example, examples, domain, strategy, widen, narrow, caption } = Astro.props;
+const { example, examples, domain, strategy, widen, narrow, domains, calls, caption } = Astro.props;
 ---
 <figure class="pg-figure wide">
-  <ai-fixpoint data-example={example} data-examples={examples} data-domain={domain} data-strategy={strategy} data-widen={widen} data-narrow={narrow}>
+  <ai-fixpoint data-example={example} data-examples={examples} data-domain={domain} data-strategy={strategy} data-widen={widen} data-narrow={narrow} data-domains={domains} data-calls={calls}>
     <noscript>This widget needs JavaScript.</noscript>
   </ai-fixpoint>
   {caption && <figcaption>{caption}</figcaption>}
@@ -47,6 +51,9 @@ const { example, examples, domain, strategy, widen, narrow, caption } = Astro.pr
   ai-fixpoint .eqs { list-style: none; padding: 0; margin: 0 0 0.6em; font-family: var(--mono); font-size: 0.84rem; font-variant-ligatures: none; }
   ai-fixpoint .eqs li { display: flex; flex-wrap: wrap; gap: 0 0.4em; padding: 0.15em 0.4em; border-radius: 4px; }
   ai-fixpoint .eqs li.changed { background: var(--accent-soft); }
+  ai-fixpoint .eqs li.group { font-family: var(--sans); font-weight: 600; color: var(--muted); font-size: 0.8rem; margin-top: 0.5em; padding-left: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+  ai-fixpoint .eqs li.group:first-child { margin-top: 0; }
+  ai-fixpoint .toolbar .label { color: var(--muted); align-self: center; }
   ai-fixpoint .eqs .lhs { font-weight: 700; color: var(--accent); min-width: 2em; }
   ai-fixpoint .eqs .where { margin-left: auto; color: var(--muted); font-family: var(--sans); font-size: 0.78rem; }
   ai-fixpoint table { font-size: 0.8rem; font-family: var(--mono); font-variant-ligatures: none; }

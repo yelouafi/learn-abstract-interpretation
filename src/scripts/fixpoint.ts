@@ -6,10 +6,14 @@
 //   data-strategy   initial strategy: jacobi | in-order         (default: jacobi)
 //   data-widen      intervals only: off | 1 | 3  (widen at loop heads after that many changes; default off)
 //   data-narrow     intervals only: on | off     (default off)
+//   data-domains    comma list of domain ids offered (default: all)
+//   data-calls      programs with functions: summary | site | site2 | inline   (default: summary)
 
 import { parse, ParseError } from '../lib/parser';
 import type { Program } from '../lib/ast';
-import { buildEquations, kleene, kindLabel, type KleeneResult, type Unknown, type Strategy } from '../lib/equations';
+import { buildEquations, kleene, kindLabel, EquationError, type Contexts, type KleeneResult, type Unknown, type Strategy } from '../lib/equations';
+import { valueBridge } from '../lib/analyzer';
+import type { ValueDomain } from '../lib/domain';
 import { abstractStates, concreteStates, type StateLattice } from '../lib/states';
 import { SignDomain } from '../lib/domains/sign';
 import { Signs8Domain } from '../lib/domains/signs8';
@@ -18,11 +22,18 @@ import { BASIC_EXAMPLES as EXAMPLES, example } from '../lib/examples';
 import { createEditor, type Annotation } from './editor';
 import { h } from './dom';
 
-const DOMAINS: Record<string, { label: string; make: (p: Program) => StateLattice<any>; max: number }> = {
+const DOMAINS: Record<string, { label: string; make: (p: Program) => StateLattice<any>; max: number; D?: ValueDomain<any> }> = {
   concrete: { label: 'Concrete sets of states (inputs −3..3)', make: (p) => concreteStates(p.vars, { range: 3 }), max: 40 },
-  signs: { label: 'Signs (5 elements)', make: (p) => abstractStates(SignDomain, p.vars), max: 100 },
-  signs8: { label: 'Extended signs (8 elements)', make: (p) => abstractStates(Signs8Domain, p.vars), max: 100 },
-  intervals: { label: 'Intervals', make: (p) => abstractStates(IntervalDomain, p.vars), max: 250 },
+  signs: { label: 'Signs (5 elements)', make: (p) => abstractStates(SignDomain, p.vars), max: 100, D: SignDomain },
+  signs8: { label: 'Extended signs (8 elements)', make: (p) => abstractStates(Signs8Domain, p.vars), max: 100, D: Signs8Domain },
+  intervals: { label: 'Intervals', make: (p) => abstractStates(IntervalDomain, p.vars), max: 250, D: IntervalDomain },
+};
+
+const CALLS: Record<string, { label: string; k: Contexts }> = {
+  summary: { label: 'One copy per function (summaries)', k: 0 },
+  site: { label: 'One copy per call site', k: 1 },
+  site2: { label: 'One copy per last 2 call sites', k: 2 },
+  inline: { label: 'One copy per call path (inlining)', k: 'path' },
 };
 
 const STRATEGIES: Record<Strategy, string> = {
@@ -36,6 +47,8 @@ class Fixpoint extends HTMLElement {
   private strategy: Strategy = 'jacobi';
   private widen = 'off';
   private narrow = 'off';
+  private calls = 'summary';
+  private callControls!: HTMLElement;
   private intervalControls!: HTMLElement;
   private round = 0;
   private timer = 0;
@@ -50,6 +63,8 @@ class Fixpoint extends HTMLElement {
     this.strategy = (this.dataset.strategy as Strategy) ?? 'jacobi';
     this.widen = this.dataset.widen ?? 'off';
     this.narrow = this.dataset.narrow ?? 'off';
+    this.calls = this.dataset.calls ?? 'summary';
+    const domainIds = this.dataset.domains ? this.dataset.domains.split(',').map((s) => s.trim()) : Object.keys(DOMAINS);
     const ids = this.dataset.examples ? this.dataset.examples.split(',').map((s) => s.trim()) : EXAMPLES.map((e) => e.id);
     const initial = example(this.dataset.example ?? ids[0]);
 
@@ -57,7 +72,7 @@ class Fixpoint extends HTMLElement {
       ...ids.map((id) => { const o = h('option', { value: id }, example(id).title); o.selected = id === initial.id; return o; })) as HTMLSelectElement;
     exSel.addEventListener('change', () => this.editor.setDoc(example(exSel.value).code));
     const domSel = h('select', { 'aria-label': 'Domain' },
-      ...Object.entries(DOMAINS).map(([id, d]) => { const o = h('option', { value: id }, d.label); o.selected = id === this.domain; return o; })) as HTMLSelectElement;
+      ...Object.entries(DOMAINS).filter(([id]) => domainIds.includes(id)).map(([id, d]) => { const o = h('option', { value: id }, d.label); o.selected = id === this.domain; return o; })) as HTMLSelectElement;
     domSel.addEventListener('change', () => { this.domain = domSel.value; this.recompute(); });
     const wSel = h('select', { 'aria-label': 'Widening' },
       ...[['off', 'Widening: off'], ['1', 'Widening: after 1 change'], ['3', 'Widening: after 3 changes']]
@@ -68,6 +83,10 @@ class Fixpoint extends HTMLElement {
         .map(([v, t]) => { const o = h('option', { value: v }, t); o.selected = v === this.narrow; return o; })) as HTMLSelectElement;
     nSel.addEventListener('change', () => { this.narrow = nSel.value; this.recompute(); });
     this.intervalControls = h('div', { class: 'toolbar sub' }, wSel, nSel);
+    const cSel = h('select', { 'aria-label': 'Copies of function equations' },
+      ...Object.entries(CALLS).map(([id, c]) => { const o = h('option', { value: id }, c.label); o.selected = id === this.calls; return o; })) as HTMLSelectElement;
+    cSel.addEventListener('change', () => { this.calls = cSel.value; this.recompute(); });
+    this.callControls = h('div', { class: 'toolbar sub' }, h('span', { class: 'label' }, 'Function equations:'), cSel);
     const stSel = h('select', { 'aria-label': 'Iteration strategy' },
       ...Object.entries(STRATEGIES).map(([id, label]) => { const o = h('option', { value: id }, label); o.selected = id === this.strategy; return o; })) as HTMLSelectElement;
     stSel.addEventListener('change', () => { this.strategy = stSel.value as Strategy; this.recompute(); });
@@ -75,7 +94,7 @@ class Fixpoint extends HTMLElement {
     this.stepper = h('div', { class: 'stepper' });
     const editorHost = h('div', { class: 'editor' });
     this.body = h('div', { class: 'panel' });
-    this.append(h('div', { class: 'toolbar' }, exSel, domSel, stSel), this.intervalControls, this.stepper, editorHost, this.body);
+    this.append(h('div', { class: 'toolbar' }, exSel, domSel, stSel), this.callControls, this.intervalControls, this.stepper, editorHost, this.body);
     this.editor = createEditor(editorHost, initial.code, () => {
       clearTimeout(this.timer);
       this.timer = window.setTimeout(() => this.recompute(), 300);
@@ -90,7 +109,9 @@ class Fixpoint extends HTMLElement {
       const p = parse(this.editor.getDoc());
       const d = DOMAINS[this.domain];
       const L = d.make(p);
-      const eqs = buildEquations(p, L);
+      this.callControls.hidden = p.funs.length === 0;
+      if (p.funs.length && !d.D) throw new EquationError('This widget handles functions only with signs, extended signs or intervals.');
+      const eqs = buildEquations(p, L, p.funs.length ? { bridge: valueBridge(d.D!, p), contexts: CALLS[this.calls].k } : {});
       const intervals = this.domain === 'intervals';
       this.intervalControls.hidden = !intervals;
       const opts = intervals
@@ -98,6 +119,13 @@ class Fixpoint extends HTMLElement {
         : {};
       this.state = { p, L, eqs, r: kleene(eqs, L, this.strategy, d.max, opts) };
     } catch (e) {
+      if (e instanceof EquationError) {
+        this.state = null;
+        this.editor.decorate(new Map(), new Map());
+        this.stepper.replaceChildren();
+        this.body.replaceChildren(h('p', { class: 'status bad' }, e.message));
+        return;
+      }
       if (!(e instanceof ParseError)) throw e;
       this.state = null;
       this.editor.decorate(new Map([[e.line, { text: e.message, cls: 'bad' }]]), new Map([[e.line, 'cm-line-error']]));
@@ -152,16 +180,22 @@ class Fixpoint extends HTMLElement {
     const X = r.iterates[k];
     const changed = r.changed[k] ?? new Set<string>();
 
-    const showState = (s: any) => (L.isBottom(s) ? '⊥' : p.vars.map((x) => `${x}: ${L.showVar(s, x)}`).join('   '));
+    const lat = (u: Unknown<any>) => u.L ?? L;
+    const vars = (u: Unknown<any>) => u.vars ?? p.vars;
+    const showState = (u: Unknown<any>, s: any) => (lat(u).isBottom(s) ? '⊥' : vars(u).map((x) => `${x}: ${lat(u).showVar(s, x)}`).join('   '));
 
-    // Editor: current value of each unknown at the end of its line.
+    // Editor: current value of each unknown at the end of its line (several with copies of a function).
     const annots = new Map<number, Annotation>();
     const cls = new Map<number, string>();
-    for (const u of eqs) {
-      if (u.line === 0) continue;
-      const s = X.get(u.key);
-      annots.set(u.line, { text: `${u.name} = ${showState(s)}`, cls: L.isBottom(s) ? 'dim' : 'abstract' });
-      if (changed.has(u.key)) cls.set(u.line, 'cm-line-current');
+    const byLine = new Map<number, Unknown<any>[]>();
+    for (const u of eqs) if (u.line) byLine.set(u.line, [...(byLine.get(u.line) ?? []), u]);
+    for (const [line, us] of byLine) {
+      const live = us.filter((u) => !lat(u).isBottom(X.get(u.key)));
+      const text = us.length > 3
+        ? `${us.length} copies (${us[0].name}, ${us[1].name}, …), ${live.length} reached`
+        : us.map((u) => `${u.name} = ${showState(u, X.get(u.key))}`).join('  ·  ');
+      annots.set(line, { text, cls: live.length ? 'abstract' : 'dim' });
+      if (us.some((u) => changed.has(u.key))) cls.set(line, 'cm-line-current');
     }
     this.editor.decorate(annots, cls);
 
@@ -183,9 +217,20 @@ class Fixpoint extends HTMLElement {
     const statusCls = k === last ? (r.stable ? 'good' : 'bad') : '';
 
     // Equations, with the ones that changed this round highlighted.
-    const eqList = h('ol', { class: 'eqs' }, ...eqs.map((u) => h('li', { class: changed.has(u.key) ? 'changed' : '' },
-      h('span', { class: 'lhs' }, u.name), ' = ', h('span', { class: 'rhs' }, u.rhs),
-      h('span', { class: 'where' }, u.line ? `line ${u.line}, ${kindLabel(u.kind)}` : kindLabel(u.kind)))));
+    // With functions, each copy of a body gets a header.
+    const grouped = p.funs.length > 0;
+    const eqItems: HTMLElement[] = [];
+    let group = '';
+    for (const u of eqs) {
+      if (grouped && u.group !== group) {
+        group = u.group;
+        eqItems.push(h('li', { class: 'group' }, group === 'main' ? 'main program' : group));
+      }
+      eqItems.push(h('li', { class: changed.has(u.key) ? 'changed' : '' },
+        h('span', { class: 'lhs' }, u.name), ' = ', h('span', { class: 'rhs' }, u.rhs),
+        h('span', { class: 'where' }, u.line ? `line ${u.line}, ${kindLabel(u.kind)}` : kindLabel(u.kind))));
+    }
+    const eqList = h('ol', { class: 'eqs' }, ...eqItems);
 
     // Iteration table: rows are unknowns, columns are rounds 0..k.
     const first = Math.max(0, k - 7);
@@ -199,8 +244,8 @@ class Fixpoint extends HTMLElement {
         ...cols.map((i) => {
           const s = r.iterates[i].get(u.key);
           const td = h('td', { class: `${(r.changed[i] ?? new Set()).has(u.key) ? 'changed' : ''} ${r.widened[i]?.has(u.key) ? 'widened' : ''} ${r.phase[i] === 'down' && (r.changed[i] ?? new Set()).has(u.key) ? 'narrowed' : ''} ${i === k ? 'cur' : ''}` });
-          if (L.isBottom(s)) td.append('⊥');
-          else for (const x of p.vars) td.append(h('div', {}, `${x}: ${L.showVar(s, x)}`));
+          if (lat(u).isBottom(s)) td.append('⊥');
+          else for (const x of vars(u)) td.append(h('div', {}, `${x}: ${lat(u).showVar(s, x)}`));
           return td;
         })))));
 

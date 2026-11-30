@@ -46,7 +46,7 @@ src/lib/            the analyzer, framework-free TypeScript with tests
   domains/index.ts  domain registry, generic α
   states.ts         state lattices: concrete sets of states, abstract environments
   analyzer.ts       generic abstract interpreter (if → join, while → fixpoint)
-  equations.ts      programs as equation systems, Kleene iteration
+  equations.ts      programs as equation systems (with functions: one copy per context), Kleene iteration
   cfg.ts            control-flow graphs, DFS, weak topological order
   worklist.ts       worklist and recursive (Bourdoncle) solvers
   soundness.ts      checks analysis results against testing
