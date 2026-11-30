@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { parse, ParseError } from './parser';
 import { run } from './interp';
 import { collect } from './collecting';
-import { analyze, AnalysisError, type CallMode } from './analyzer';
+import { analyze, AnalysisError, valueBridge, type CallMode } from './analyzer';
+import { buildEquations, kleene, EquationError, type Contexts } from './equations';
+import { abstractStates } from './states';
+import type { ValueDomain } from './domain';
 import { checkSoundness } from './soundness';
 import { IntervalDomain } from './domains/interval';
 import { SignDomain } from './domains/sign';
@@ -105,5 +108,93 @@ describe('functions in Tiny', () => {
     const s = analyze(p, IntervalDomain, { calls: 'summary' });
     expect(Object.fromEntries(s.bodyRuns)).toEqual({ f1: 3, f2: 3, f3: 3, f4: 2 });
     expect(verdicts('blowup', 'summary')).toEqual(['proved']);
+  });
+});
+
+describe('the equations of a program with functions', () => {
+  const MODE_K: [CallMode, Contexts][] = [['summary', 0], ['site', 1], ['inline', 'path']];
+  const solve = (id: string, D: ValueDomain<any>, k: Contexts, opts = {}) => {
+    const p = parse(example(id).code);
+    const L = abstractStates(D, p.vars);
+    const eqs = buildEquations(p, L, { bridge: valueBridge(D, p), contexts: k });
+    const r = kleene(eqs, L, 'in-order', 300, opts);
+    return { p, eqs, r, X: r.iterates.at(-1)! };
+  };
+  /** The value of a variable at a source line, joined over every copy of that line. */
+  const at = (id: string, k: Contexts, line: number, x: string, opts = {}) => {
+    const { eqs, X } = solve(id, IntervalDomain, k, opts);
+    const vs = eqs.filter((u) => u.line === line && u.kind !== 'fentry').map((u) => X.get(u.key) as any);
+    return IntervalDomain.show(vs.reduce((acc, s) => (s ? IntervalDomain.join(acc, s[x]) : acc), IntervalDomain.bottom));
+  };
+
+  it('writes one copy of a function for all calls, or one per call', () => {
+    const p = parse(example('dec-calls').code);
+    const L = abstractStates(IntervalDomain, p.vars);
+    const show = (k: Contexts) => buildEquations(p, L, { bridge: valueBridge(IntervalDomain, p), contexts: k }).map((u) => `${u.name} = ${u.rhs}`);
+    expect(show(0)).toEqual([
+      'X0 = initial state (all variables 0)',
+      'X1 = ⟦a ← X6.y⟧ X0',
+      'X2 = ⟦b ← X6.y⟧ X1',
+      'X3 = [a > 0] X2',
+      'X4 = {x ← 10} X0 ⊔ {x ← -5} X1',
+      'X5 = ⟦y = (x - 1)⟧ X4',
+      'X6 = X5',
+    ]);
+    expect(show('path')).toEqual([
+      'X0 = initial state (all variables 0)',
+      'X1 = ⟦a ← X6.y⟧ X0',
+      'X2 = ⟦b ← X9.y⟧ X1',
+      'X3 = [a > 0] X2',
+      'X4 = {x ← 10} X0',
+      'X5 = ⟦y = (x - 1)⟧ X4',
+      'X6 = X5',
+      'X7 = {x ← -5} X1',
+      'X8 = ⟦y = (x - 1)⟧ X7',
+      'X9 = X8',
+    ]);
+  });
+
+  for (const D of [SignDomain, Signs8Domain] as ValueDomain<any>[]) {
+    for (const [mode, k] of MODE_K) {
+      it(`have the analyzer's results as least solution (${D.name}, ${mode})`, () => {
+        for (const ex of FUNS) {
+          if (mode === 'inline' && ex.id === 'fact') continue;
+          const { p, eqs, r, X } = solve(ex.id, D, k);
+          expect(r.stable, ex.id).toBe(true);
+          const a = analyze(p, D, { calls: mode });
+          const L = abstractStates(D, []);
+          for (const [point, v] of a.states) {
+            // Copies of the same point are joined, as the analyzer's display does.
+            const copies = eqs.filter((u) => u.point === point);
+            const joined = copies.reduce((acc, u) => (u.L ?? L).join(acc, X.get(u.key)!), null as any);
+            expect(joined, `${ex.id} ${point}`).toEqual(v);
+          }
+        }
+      });
+    }
+  }
+
+  it('refuses to write infinitely many copies for recursion', () => {
+    expect(() => solve('fact', IntervalDomain, 'path')).toThrow(EquationError);
+    expect(solve('fact', IntervalDomain, 0, { widenDelay: 3 }).r.stable).toBe(true);
+  });
+
+  it('copies per call path grow exponentially, one copy per function does not', () => {
+    const groups = (k: Contexts) => new Set(solve('blowup', IntervalDomain, k).eqs.map((u) => u.group)).size - 1;
+    expect(groups('path')).toBe(1 + 2 + 4 + 8);
+    expect(groups(0)).toBe(4);
+    expect(groups(1)).toBe(1 + 2 + 2 + 2);
+  });
+
+  it('gives the precision claims of chapter 8', () => {
+    expect(at('dec-calls', 0, 5, 'a')).toBe('[−6, 9]');
+    expect(at('dec-calls', 1, 5, 'a')).toBe('9');
+    expect(at('dec-calls', 'path', 5, 'a')).toBe('9');
+    expect(at('twice', 1, 10, 'a')).toBe('[−12, 8]');
+    expect(at('twice', 2, 10, 'a')).toBe('8');
+    expect(at('fact', 0, 11, 'f', { widenDelay: 3 })).toBe('[1, +∞]');
+    // Narrowing over the whole system brings the summary of inc back down (exercise 4).
+    expect(at('call-in-loop', 0, 8, 'i', { widenDelay: 3 })).toBe('[10, +∞]');
+    expect(at('call-in-loop', 0, 8, 'i', { widenDelay: 3, narrowSteps: 5 })).toBe('10');
   });
 });

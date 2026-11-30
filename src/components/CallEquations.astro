@@ -1,0 +1,159 @@
+---
+// The dependency graph of the equations of a program with a function (chapter 8).
+// Each box is an unknown; an arrow A → B means "B's equation reads A".
+//
+//   one:     a single call, a = dec(10): the two equations that cross a call
+//   copies:  two calls, one copy of dec's equations per call (inlining)
+//   shared:  two calls, one copy of dec's equations for both (a summary)
+interface Props { variant: 'one' | 'copies' | 'shared' }
+const { variant } = Astro.props;
+
+type Kind = 'flow' | 'call' | 'ret' | 'local';
+interface N { id: string; x: number; y: number; note: string; side?: 'left' | 'right' }
+interface E { from: string; to: string; kind: Kind; label?: string; bad?: boolean; bend?: number; lx?: number; ly?: number }
+
+const W = 46, H = 26;
+const MX = 120;
+let nodes: N[] = [];
+let edges: E[] = [];
+let width = 600, height = 330;
+let titles: { x: number; y: number; text: string }[] = [];
+
+if (variant === 'one') {
+  height = 250;
+  nodes = [
+    { id: 'X0', x: MX, y: 50, note: 'before line 5', side: 'left' },
+    { id: 'X1', x: MX, y: 200, note: 'after line 5', side: 'left' },
+    { id: 'X2', x: 430, y: 50, note: 'entry of dec', side: 'right' },
+    { id: 'X3', x: 430, y: 125, note: 'after line 2', side: 'right' },
+    { id: 'X4', x: 430, y: 200, note: 'return of dec', side: 'right' },
+  ];
+  edges = [
+    { from: 'X0', to: 'X2', kind: 'call', label: '{x ← 10}', ly: -9 },
+    { from: 'X2', to: 'X3', kind: 'flow', label: 'y = x − 1' },
+    { from: 'X3', to: 'X4', kind: 'flow' },
+    { from: 'X4', to: 'X1', kind: 'ret', label: 'a ← y', ly: 17 },
+    { from: 'X0', to: 'X1', kind: 'local', label: 'caller’s variables' },
+  ];
+  titles = [{ x: MX, y: 16, text: 'main' }, { x: 430, y: 16, text: 'dec' }];
+} else if (variant === 'copies') {
+  height = 380;
+  nodes = [
+    { id: 'X0', x: MX, y: 50, note: 'start', side: 'left' },
+    { id: 'X1', x: MX, y: 170, note: 'after line 5', side: 'left' },
+    { id: 'X2', x: MX, y: 300, note: 'after line 6', side: 'left' },
+    { id: 'X3', x: MX, y: 355, note: 'after line 7', side: 'left' },
+    { id: 'X4', x: 380, y: 50, note: 'entry', side: 'right' },
+    { id: 'X5', x: 380, y: 95, note: 'line 2', side: 'right' },
+    { id: 'X6', x: 380, y: 140, note: 'return', side: 'right' },
+    { id: 'X7', x: 380, y: 240, note: 'entry', side: 'right' },
+    { id: 'X8', x: 380, y: 285, note: 'line 2', side: 'right' },
+    { id: 'X9', x: 380, y: 330, note: 'return', side: 'right' },
+  ];
+  edges = [
+    { from: 'X0', to: 'X4', kind: 'call', label: '{x ← 10}', ly: -9 },
+    { from: 'X4', to: 'X5', kind: 'flow' }, { from: 'X5', to: 'X6', kind: 'flow' },
+    { from: 'X6', to: 'X1', kind: 'ret', label: 'a ← y', ly: -8 },
+    { from: 'X1', to: 'X7', kind: 'call', label: '{x ← −5}', ly: 20 },
+    { from: 'X7', to: 'X8', kind: 'flow' }, { from: 'X8', to: 'X9', kind: 'flow' },
+    { from: 'X9', to: 'X2', kind: 'ret', label: 'b ← y', ly: 15 },
+    { from: 'X0', to: 'X1', kind: 'local' },
+    { from: 'X1', to: 'X2', kind: 'local' },
+    { from: 'X2', to: 'X3', kind: 'flow' },
+  ];
+  titles = [{ x: MX, y: 16, text: 'main' }, { x: 380, y: 16, text: 'dec, copy for line 5' }, { x: 380, y: 210, text: 'dec, copy for line 6' }];
+} else {
+  height = 360;
+  nodes = [
+    { id: 'X0', x: MX, y: 50, note: 'start', side: 'left' },
+    { id: 'X1', x: MX, y: 165, note: 'after line 5', side: 'left' },
+    { id: 'X2', x: MX, y: 280, note: 'after line 6', side: 'left' },
+    { id: 'X3', x: MX, y: 335, note: 'after line 7', side: 'left' },
+    { id: 'X4', x: 420, y: 110, note: 'entry', side: 'right' },
+    { id: 'X5', x: 420, y: 175, note: 'line 2', side: 'right' },
+    { id: 'X6', x: 420, y: 240, note: 'return', side: 'right' },
+  ];
+  edges = [
+    { from: 'X0', to: 'X4', kind: 'call', label: '{x ← 10}', ly: -10 },
+    { from: 'X1', to: 'X4', kind: 'call', label: '{x ← −5}', bad: true, lx: -35, ly: 22 },
+    { from: 'X4', to: 'X5', kind: 'flow' }, { from: 'X5', to: 'X6', kind: 'flow' },
+    { from: 'X6', to: 'X1', kind: 'ret', label: 'a ← y', bad: true, ly: 22 },
+    { from: 'X6', to: 'X2', kind: 'ret', label: 'b ← y', ly: 16 },
+    { from: 'X0', to: 'X1', kind: 'local' },
+    { from: 'X1', to: 'X2', kind: 'local' },
+    { from: 'X2', to: 'X3', kind: 'flow' },
+  ];
+  titles = [{ x: MX, y: 16, text: 'main' }, { x: 420, y: 16, text: 'dec, one copy for both calls' }];
+}
+
+const byId = new Map(nodes.map((n) => [n.id, n]));
+/** Where the segment from the center of a towards (tx, ty) leaves a's box. */
+const clip = (a: N, tx: number, ty: number) => {
+  const dx = tx - a.x, dy = ty - a.y;
+  const s = Math.min(Math.abs((W / 2 + 3) / (dx || 1e-9)), Math.abs((H / 2 + 3) / (dy || 1e-9)));
+  return [a.x + dx * s, a.y + dy * s];
+};
+const paths = edges.map((e) => {
+  const a = byId.get(e.from)!, b = byId.get(e.to)!;
+  const [x1, y1] = clip(a, b.x, b.y);
+  const [x2, y2] = clip(b, a.x, a.y);
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  return { ...e, d: `M${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)}`, mx: mx + (e.lx ?? 0), my: my + (e.ly ?? 0), vertical: Math.abs(x1 - x2) < 1 };
+});
+const label = variant === 'one'
+  ? 'The equations of one call: an arrow from the state before the call to the entry of dec, an arrow from the return of dec to the state after the call, and a dashed arrow carrying the caller’s own variables around the call.'
+  : variant === 'copies'
+    ? 'Two calls with one copy of dec per call: each copy is entered from one call and returns to that same call.'
+    : 'Two calls sharing one copy of dec: its entry is fed by both calls, and its return feeds both. The path that enters from line 6 and returns to line 5 is highlighted.';
+---
+<figure class="figure callgraph">
+  <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+    <defs>
+      {(['flow', 'call', 'ret', 'local', 'bad'] as const).map((k) => (
+        <marker id={`ce-${variant}-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class={`head ${k}`} />
+        </marker>
+      ))}
+    </defs>
+    {titles.map((t) => <text class="title" x={t.x} y={t.y}>{t.text}</text>)}
+    {paths.map((e) => (
+      <g>
+        <path d={e.d} class:list={['edge', e.kind, { bad: e.bad }]} marker-end={`url(#ce-${variant}-${e.bad ? 'bad' : e.kind})`} />
+        {e.label && (
+          <text class:list={['elabel', e.kind, { bad: e.bad }]} x={e.vertical ? e.mx + 8 : e.mx} y={e.my} text-anchor={e.vertical ? 'start' : 'middle'}>{e.label}</text>
+        )}
+      </g>
+    ))}
+    {nodes.map((n) => (
+      <g>
+        <rect class="node" x={n.x - W / 2} y={n.y - H / 2} width={W} height={H} rx="6" />
+        <text class="name" x={n.x} y={n.y + 5}>{n.id}</text>
+        <text class="note" x={n.side === 'left' ? n.x - W / 2 - 8 : n.x + W / 2 + 8} y={n.y + 4} text-anchor={n.side === 'left' ? 'end' : 'start'}>{n.note}</text>
+      </g>
+    ))}
+  </svg>
+  <figcaption><slot /></figcaption>
+</figure>
+
+<style>
+  .callgraph svg { max-width: 600px; width: 100%; height: auto; display: block; margin: 0 auto; }
+  .title { fill: var(--muted); font-family: var(--sans); font-size: 13px; font-weight: 600; text-anchor: middle; }
+  .node { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+  .name { fill: var(--text); font-family: var(--mono); font-size: 13px; text-anchor: middle; font-weight: 700; }
+  .note { fill: var(--muted); font-family: var(--sans); font-size: 12px; }
+  .edge { fill: none; stroke-width: 1.6; }
+  .edge.flow { stroke: var(--muted); }
+  .edge.local { stroke: var(--muted); stroke-dasharray: 5 4; }
+  .edge.call { stroke: var(--accent); }
+  .edge.ret { stroke: var(--insight); }
+  .edge.bad { stroke: var(--err); stroke-width: 2.4; }
+  .head.flow, .head.local { fill: var(--muted); }
+  .head.call { fill: var(--accent); }
+  .head.ret { fill: var(--insight); }
+  .head.bad { fill: var(--err); }
+  .elabel { font-family: var(--mono); font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .elabel.flow, .elabel.local { fill: var(--muted); font-family: var(--sans); }
+  .elabel.call { fill: var(--accent); }
+  .elabel.ret { fill: var(--insight); }
+  .elabel.bad { fill: var(--err); }
+</style>
