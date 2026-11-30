@@ -1,0 +1,280 @@
+---
+layout: ../../layouts/Chapter.astro
+slug: 11-polymorphism
+---
+import Insight from '../../components/Insight.astro';
+import Exercise from '../../components/Exercise.astro';
+import Deeper from '../../components/Deeper.astro';
+import InTheCode from '../../components/InTheCode.astro';
+import TypeLab from '../../components/TypeLab.astro';
+
+Chapter 10 ended with a false alarm that no ML programmer would accept:
+
+```
+let id x = x
+let a = id 1
+let b = id true
+```
+
+With monotypes, both uses of `id` write their equations on the same unknowns. `id 1` makes `id : int -> int`, and then `id true` can't be typed. You've seen this before. In chapter 8, a function called from two places had one copy of its equations, the **summary**, and the two calls mixed their arguments in it. The fix there was more copies, and it's the fix here too. This chapter follows that thread:
+
+1. one copy of a definition's equations **per use**: precise, like inlining, but costly;
+2. **type schemes** like `∀'a. 'a -> 'a`: one solution, copied at each use. A summary that loses nothing, which is how ML does it;
+3. **recursion**, where copies can't work: polymorphic recursion is a real fixpoint, computed by Kleene iteration, and it needs widening.
+
+## One copy per use
+
+In chapter 8, inlining wrote the equations of a function once per call. Do the same with `let`: each use of a let-bound name gets its own copy of the equations of the definition, on fresh unknowns. In *One identity, two uses*, pick **One copy per use**:
+
+<TypeLab modes="mono,copies,poly" mode="copies" example="id" examples="id,env,blowup,pairs,apply,lambda-bound" />
+
+There are two groups of equations for `id`, one per use. The copy for line 2 solves to `int -> int`, the copy for line 3 to `bool -> bool`, and nothing is shared, so nothing clashes. The line annotation says it: `id : 2 copies: int -> int | bool -> bool`.
+
+This is the first new type system of Cousot's paper (section 6), the **Church/Curry polytypes**. A let-bound name gets a *set* of monotypes, one per use, read as "and": `id` has type `int -> int` *and* type `bool -> bool`. The paper also goes the other way (section 7): it derives the monotypes of chapter 10 from the polytypes, by forcing that set to have **one** element. That step is marked "a loss of information", and it's exactly the move from inlining to a summary in chapter 8.
+
+One detail: a definition that is never used is still checked once (try `let unused = 1 + true` in the widget). Lam evaluates eagerly, so a definition that goes wrong makes the program go wrong, used or not. The paper's rule requires the set of types to be non-empty for this reason, and notes that a lazy language could do without it.
+
+### The cost of copies
+
+Copies have the same cost as inlining. Pick *Copies grow fast*: `c` uses `b` twice, `b` uses `a` twice, `a` uses `id` twice. One copy of `c` needs 2 copies of `b`, 4 of `a` and 8 of `id`: 61 equations, against 23 with monotypes. Each level of definitions that use the previous one twice doubles the work, as in chapter 8's *blowup*. Real programs nest definitions deeply, so this is not an option.
+
+## Type schemes: copy the solution, not the equations
+
+Look at what the copies of `id` have in common. Each one solves to `T -> T` for some fresh unknown $T$, and then the use site fixes $T$. Solving the copies again and again gives the same answer each time, up to renaming. So solve the definition **once**, and copy its **solution**:
+
+1. **Generalize.** After the equations of `id` are solved, its type is `T2 -> T2`. No equation outside the definition can constrain $T_2$, so it may be renamed freely at each use. Write it as a **type scheme**: `id : ∀'a. 'a -> 'a`.
+2. **Instantiate.** At each use, take a fresh copy of the scheme with new unknowns: `T5 = T10 -> T10` for the use on line 2, `T8 = T11 -> T11` for the one on line 3. Then solve as usual.
+
+Pick **Let-polymorphism** above and step through *One identity, two uses*. The `generalize` step prints the scheme, and each use is one step that brings in a fresh instance. It takes 11 steps, against 10 for the copies, and on *Copies grow fast* it takes 28 equations instead of 61, without the doubling. This is the type system of ML (Damas & Milner, 1982), and the one that OCaml, Haskell and F# start from.
+
+Is anything lost? No: the two methods accept exactly the same programs, with the same types. Solving a fresh copy of the definition's equations gives the definition's principal type with fresh unknowns (chapter 10), which is what instantiation produces directly. This is a classic result: a program is typable with let-polymorphism exactly when the program with all its `let`s inlined is typable with monotypes. The tests of this chapter check it on 1,500 random programs.
+
+<Insight title="a scheme is a summary that says how the output depends on the input">
+
+Why did summaries lose precision in chapter 8, but not here? A summary of `dec` with intervals says "$x \in [-5, 10]$ gives $y \in [-6, 9]$". It describes the inputs and the outputs, but not *which* output goes with *which* input. So both callers receive every output.
+
+`∀'a. 'a -> 'a` says something else: **whatever** the argument's type is, the result has the same type. The variable `'a` links the output to the input, just as a relational domain (chapter 9) links variables by constraints like $y = x$. A caller that passes an `int` gets an `int` back, and nothing else. That's the "functional approach" to procedures that chapter 8 mentioned (Sharir & Pnueli): a summary that is a function from inputs to outputs. Type variables make that function finite to write down, so the summary is exact.
+
+</Insight>
+
+A word on cost: schemes avoid copying equations, but a type itself can double in size at each level. Change `id` to `let dup x = (x, x)` in *Copies grow fast*, and the type of `r` gets 256 copies of `int`. Typing ML programs is complete for deterministic exponential time (Mairson; Kfoury, Tiuryn & Urzyczyn, 1990). Such programs are artificial, though: in practice, ML type inference is fast.
+
+## Generalize only what the environment doesn't fix
+
+Not every unknown of a definition can be generalized. Pick *Generalize, but not everything*:
+
+```
+let k y =
+  let const x = y in
+  (const 1, const true)
+```
+
+The local definition `const` returns `y`, a parameter of the enclosing function. Its type is $T_x \texttt{ -> } T_y$. $T_x$ belongs to `const` alone, but $T_y$ is shared with the parameter `y`: it's fixed by whoever calls `k`, and the same for every use of `const`. So the scheme is `const : ∀'a. 'a -> T_y`, where only $T_x$ is generalized. The step **generalize** in the widget prints it this way. Both uses of `const` then agree on $T_y$, and `k : 'a -> 'a * 'a`.
+
+The rule is: generalize the unknowns of the definition's type that **don't appear in the environment**, the types of the variables in scope. If $T_y$ were generalized too, `const` would claim the type `∀'a 'b. 'a -> 'b`: "returns anything you like". Exercise 2 turns that into a program that goes wrong.
+
+## Parameters stay monomorphic
+
+*A parameter used twice* is still rejected with let-polymorphism:
+
+```
+let both f = (f 1, f true)
+let r = both (fun x -> x)
+```
+
+`f` is a parameter, so its definition isn't here. It comes from each caller. Giving `both` the type it needs, $(\forall \alpha.\ \alpha \texttt{ -> } \alpha) \texttt{ -> } \texttt{int * bool}$, means putting a scheme on the left of an arrow. These are **rank-2** types, part of System F, and inferring them in general is undecidable (Wells, 1994). ML draws the line there: polymorphism for `let`, not for parameters. Cousot's paper sketches the next refinement in this direction, sets of types left of the arrow, which are a form of *intersection types*.
+
+## Recursion: one type for all the recursive calls
+
+Inside its own definition, a `let rec` function is monomorphic, even in ML: all the recursive calls share one type. That's one summary for the recursive calls, and copies can't help: as in chapter 8, inlining a recursive function never ends.
+
+Usually it doesn't matter. Sometimes it does:
+
+```
+let rec deep n x =
+  if n = 0 then 0 else deep (n - 1) (x, x)
+let r = deep 3 true
+```
+
+`deep` calls itself with a pair of `x`: if `x` has type $T$, the recursive call needs `deep : int -> T * T -> ...`. With one type for all calls, $T = T \texttt{ * } T$, and the occurs check fails. Yet `deep 3 true` just returns 0. With a type per recursive call, `deep : int -> 'a -> int` works: the first call at `bool`, the next at `bool * bool`, then `(bool * bool) * (bool * bool)`...
+
+## Polymorphic recursion is a fixpoint
+
+Mycroft (1984) proposed letting `f` be polymorphic in its own definition. Then the type of `f` is defined in terms of itself. If $\Psi(\sigma)$ is "the scheme of the definition of `f`, assuming `f : σ`", we want a scheme with
+
+$$
+\sigma = \Psi(\sigma).
+$$
+
+That's a fixpoint equation over type schemes. Unification can't solve it in one pass, because $\sigma$ isn't a type in an equation: it's an *assumption*, instantiated afresh at each recursive call. So we solve it the way chapter 5 solved loops, by **Kleene iteration from ⊥**:
+
+- **⊥ is $\forall \alpha\, \beta.\ \alpha \texttt{ -> } \beta$**: assume `f` has every function type. (A function that never returns really has them all.)
+- Type the definition under that assumption, generalize, and use the result as the next assumption.
+- Stop when the result equals the assumption.
+
+That is the semantics of recursive definitions in Cousot's section 17. Pick **Polymorphic recursion** and *Recursion at another type*:
+
+<TypeLab modes="polyrec,poly,run" mode="polyrec" example="polyrec" examples="polyrec,cousot,grow,fact,id" />
+
+Under the assumption `'a -> 'b`, the definition of `deep` has type `int -> 'a -> int`. Under `int -> 'a -> int`, it has the same type again: stable after 2 iterations. With **Let-polymorphism**, the same program is rejected.
+
+### Cousot's example 1
+
+The paper's first example is the program *Cousot’s example 1*, which Caml rejects:
+
+```
+let rec F f g n x =
+  if n = 0 then g x
+  else F f (fun x -> fun h -> g (h x)) (n - 1) x f
+```
+
+The paper shows Caml's error message: the function "has type `'a -> ('b -> 'c) -> int -> 'b -> 'c`, but is used with type `'a -> ('b -> ('b -> 'b) -> 'c) -> int -> 'b -> 'a -> 'c`". Now look at the iterates in the widget:
+
+| # | assume `F :` | the definition then has type |
+| --- | --- | --- |
+| 1 | `'a -> 'b` | `'a -> ('b -> 'c) -> int -> 'b -> 'c` |
+| 2 | `'a -> ('b -> 'c) -> int -> 'b -> 'c` | `('a -> 'a) -> ('a -> 'b) -> int -> 'a -> 'b` |
+| 3 | `('a -> 'a) -> ('a -> 'b) -> int -> 'a -> 'b` | the same: stable |
+
+The first iterate is the type in Caml's message. Monomorphic recursion is stuck there, because the recursive call needs a different instance of it. Iteration goes on, and reaches `('a -> 'a) -> ('a -> 'b) -> int -> 'a -> 'b`, the type that the paper finds "by hand-computation of the greatest fixpoint". The paper says *greatest* because it orders types the other way up (chapter 10), so its fixpoint from the top is our fixpoint from the bottom.
+
+## The iteration that never ends
+
+The lattice of types has a problem we've met before. Each iterate is an instance of the previous one: it adds structure. Nothing stops a chain from adding structure forever. Pick *A fixpoint that never comes*:
+
+```
+let rec f x = (f, x)
+```
+
+Assume `f : 'a -> 'b`. Then `(f, x)` has type `('c -> 'd) * 'a`, so the next assumption is `'a -> ('b -> 'c) * 'a`. Its instance inside the pair is one level deeper, and so on: each iterate is one constructor bigger than the last, and the table never stabilizes. It's an **infinite ascending chain**, like the intervals $[0,0] \sqsubseteq [0,1] \sqsubseteq [0,2] \dots$ of chapter 6. In fact, typability with polymorphic recursion is **undecidable** (Henglein; Kfoury, Tiuryn & Urzyczyn, 1993): no algorithm can always find the fixpoint, or say there is none.
+
+Chapter 6's remedy applies: **widening**. After a few iterations without stabilizing, jump to something that is certainly above the fixpoint. A natural choice is Milner's monomorphic-recursion type, when there is one: assuming `f` polymorphic can only help the definition, so that type is a **post-fixpoint**, $\Psi(\sigma_M) \sqsubseteq \sigma_M$. By Tarski's theorem (chapter 5), every post-fixpoint is above the least fixpoint, so using it is sound. When there is no such type, as for `f` here, the result is ⊤: rejected. Use the **Widen after** menu: after 1 iteration, *Recursion at another type* is widened to monomorphic recursion, and rejected. After 8, *A fixpoint that never comes* is widened, and rejected.
+
+<Insight title="widening must go up">
+
+A widening must return something **above** the iterates: less informative, so still sound. For types, "above" means *less general*: an instance. It's tempting to stop a growing type by cutting it at some depth and putting a fresh variable there, as in `'a -> ('b -> 'c) * 'a` cut to `'a -> 'b * 'a`. But that goes **down**: a more general type claims more types for `f`, and nothing has proved them. It isn't a widening, and it's unsound. Monsuez studied widenings for polymorphic types (1993). The one used here (jump to Milner's type, or to ⊤) is about the simplest possible.
+
+</Insight>
+
+In practice, OCaml and Haskell sidestep the problem: they accept polymorphic recursion when the programmer **writes the type** of the function. Checking a given scheme is decidable: it's one step of the iteration, $\Psi(\sigma) = \sigma$?, and needs no fixpoint.
+
+## The lattice of type systems
+
+Cousot's paper ends with a picture: the type systems it derived, each an abstraction of the one before, all below the semantics. Simplified:
+
+```
+collecting semantics C⟦e⟧            what programs do: chapter 2's starting point
+  ↓ abstract values by types
+type collecting semantics            the best types, with a fixpoint for recursion
+  ↓
+Church/Curry polytypes                sets of types: one copy per use
+  ↓ represent a set of types by a scheme
+Milner–Mycroft                        schemes, polymorphic recursion (iteration + widening)
+  ↓ one type for the recursive calls
+Damas–Milner (ML)                     schemes, monomorphic recursion
+  ↓ one type for all uses of a let-bound name
+Church/Curry monotypes  ↔  Hindley    one type per name; type variables lose nothing
+```
+
+Each arrow down loses precision. Two of the losses have examples in these chapters: *Cousot’s example 1* separates Damas–Milner from what's above it, *One identity, two uses* separates monotypes from Damas–Milner. The widget's tabs are four points of this picture:
+
+| tab | let-bound names | recursive calls | solved by |
+| --- | --- | --- | --- |
+| Monotypes | one type for all uses | one type | unification, one pass |
+| One copy per use | one copy of the equations per use | one type | unification, one pass, more equations |
+| Let-polymorphism | a scheme, instantiated per use | one type | unification, plus generalize and instantiate |
+| Polymorphic recursion | a scheme | a scheme, a fixpoint | Kleene iteration on schemes, with widening |
+
+Cousot concludes that this view should help design type systems, and analyses that mix types with other properties. It also explains the trade-off every language designer makes. Going down the lattice, inference gets simpler and more predictable, and the false alarms get more frequent. The ideal, a system where "untypable programs should go wrong while programs that cannot go wrong should be typable", is out of reach, for the same reason as everything else in this course: Rice's theorem (chapter 1).
+
+## Exercises
+
+<Exercise n={1} title="counting copies">
+
+In *Copies grow fast*, add a fourth level, `let d y = c (c y)`, and use `d` instead of `c`. How many copies of `id` do the equations get? With $n$ levels? How many generalize and instantiate steps does let-polymorphism need?
+
+<Fragment slot="solution">
+
+Each level uses the previous one twice, so with $n$ levels above `id`, there are $2^n$ copies of `id`: 16 with the fourth level. Let-polymorphism generalizes each definition once, and instantiates once per **written** use: two per level. That's linear in the size of the program, as long as the types themselves don't grow (see the remark on `dup`).
+
+</Fragment>
+</Exercise>
+
+<Exercise n={2} title="generalizing too much">
+
+Suppose the type checker generalized every unknown of a definition, including those of the environment. Write a program that would then be accepted, and go wrong. Use *Generalize, but not everything* as a starting point.
+
+<Fragment slot="solution">
+
+```
+let k y =
+  let c x = y in
+  if c true then 1 else 2
+let r = k 5
+```
+
+With every unknown generalized, `c : ∀'a 'b. 'a -> 'b`, so `c true` could have type `bool`, and `k : 'a -> int` would accept `k 5`. But `c true` returns `y`, which is 5: `if 5 then ...` goes wrong. The correct scheme `∀'a. 'a -> T_y` makes `c true` have type $T_y$, the test makes $T_y$ = `bool`, `k : bool -> int`, and `k 5` is rejected.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={3} title="iterating by hand">
+
+Compute by hand the first two iterates of polymorphic recursion for
+
+```
+let rec len n p = if n = 0 then 0 else 1 + len (n - 1) (p, p)
+```
+
+Is it stable? Does Milner's monomorphic recursion type it?
+
+<Fragment slot="solution">
+
+Assume `len : ∀'a 'b. 'a -> 'b`. The recursive call `len (n - 1)` instantiates it at `int -> 'c`, then `(...) (p, p)` makes `'c = T_p * T_p -> 'd`, and `1 + ...` makes `'d = int`. The definition has type `int -> T_p -> int`, generalized to `∀'a. int -> 'a -> int`. Under that assumption, the recursive call is an instance at `'a := T_p * T_p`, and the type is again `int -> 'a -> int`: stable after 2 iterations, like *Recursion at another type*. Monomorphic recursion fails: it needs $T_p = T_p \texttt{ * } T_p$.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={4} title="an annotation is a guess">
+
+OCaml accepts polymorphic recursion if you write `let rec deep : 'a. int -> 'a -> int = fun n x -> ...`. In the terms of this chapter, what does the compiler compute with that annotation? What if the annotation is wrong, say `'a. int -> 'a -> 'a`?
+
+<Fragment slot="solution">
+
+It computes **one** application of $\Psi$: it types the definition assuming the annotated scheme $\sigma$, and checks that the result is $\sigma$ (or more general). If so, $\sigma$ is a fixpoint, or a post-fixpoint, so it's sound, and no iteration was needed. The programmer did the iteration, or guessed its result. With `'a. int -> 'a -> 'a`, the definition gets type `int -> 'a -> int`, which isn't an instance of the annotation (`'a` and `int` don't match for every `'a`), so the check fails and the compiler reports an error: the guess was not a post-fixpoint.
+
+</Fragment>
+</Exercise>
+
+<Exercise n={5} title="a scheme for Tiny">
+
+Chapter 8's summary of `dec(x) { y = x - 1; return y; }` mixed the calls `dec(10)` and `dec(-5)`. Write a summary of `dec` in the style of a type scheme: something with a "variable" for the input, instantiated at each call. Which domain of this course can express it?
+
+<Fragment slot="solution">
+
+"For any input $x_0$, the result is $x_0 - 1$": a relation between the input and the output, like `∀'a. 'a -> 'a` relates the argument's type and the result's. At the call `a = dec(10)`, instantiate $x_0 := 10$ and get $a = 9$; at `b = dec(-5)`, $b = -6$. Nothing is mixed. The relation $y = x_0 - 1$ is a constraint between two variables, which zones and polyhedra (chapter 9) can express: summarize `dec` with a relational domain over its input and output, and apply the summary at each call by renaming. That's the functional approach of Sharir & Pnueli, and it's how relational analyzers summarize procedures.
+
+</Fragment>
+</Exercise>
+
+<Deeper>
+
+- **P. Cousot, "Types as abstract interpretations" (POPL 1997)**: section 6 (Church/Curry polytypes and Example 1), section 7 (deriving monotypes from polytypes), section 17 (Damas–Milner–Mycroft) and section 18 (the lattice of type abstract interpretations).
+- **L. Damas & R. Milner, "Principal type-schemes for functional programs" (POPL 1982)**: let-polymorphism and its principal types.
+- **A. Mycroft, "Polymorphic type schemes and recursive definitions" (1984)**: polymorphic recursion and its iteration. **F. Henglein, "Type inference with polymorphic recursion"** and **A. Kfoury, J. Tiuryn & P. Urzyczyn, "Type reconstruction in the presence of polymorphic recursion"** (both TOPLAS 1993): why it is undecidable.
+- **H. Mairson, "Deciding ML typability is complete for deterministic exponential time" (POPL 1990)**: the price of copying solutions.
+- **B. Monsuez, "Polymorphic types and widening operators" (1993)**: widenings for type inference.
+- **B. Pierce, *Types and Programming Languages*, chapters 22–23**: let-polymorphism and System F, where parameters can be polymorphic.
+
+</Deeper>
+
+<InTheCode>
+
+The code for this chapter:
+
+- [`src/lib/lam/equations.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/equations.ts): the three ways of typing `let`: one type, one copy per use, schemes
+- [`src/lib/lam/infer.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/infer.ts): algorithm W, with polymorphic recursion by Kleene iteration and widening
+- [`src/lib/lam/types.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam/types.ts): unification, schemes, and equality up to renaming (the stability test of the iteration)
+- [`src/lib/lam.test.ts`](https://github.com/yelouafi/learn-abstract-interpretation/blob/main/src/lib/lam.test.ts): copies and schemes agree on random programs, each system accepts more than the one below, and Cousot's example 1
+
+</InTheCode>

@@ -8,7 +8,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "vitest run",
-    "check": "tsc --ignoreConfig --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom --skipLibCheck --types vite/client src/lib/*.ts src/lib/domains/*.ts src/scripts/*.ts"
+    "check": "tsc --ignoreConfig --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom --skipLibCheck --types vite/client src/lib/*.ts src/lib/domains/*.ts src/lib/lam/*.ts src/scripts/*.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.9",

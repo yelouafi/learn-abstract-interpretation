@@ -42,7 +42,7 @@ The rules are kept simple on purpose:
 - A call is always the whole right-hand side of an assignment: `m = abs(n);`, not `m = abs(n) + 1;`.
 - `return` is always the last statement of a function.
 
-Together, these rules make the result the **only** effect of a call. Global variables, pointers and exceptions would each add another way for a call to change the caller's state, and chapter 10 comes back to them. Without them, crossing a call takes three steps: build the callee's state from the arguments, run the body, and assign the result in the caller.
+Together, these rules make the result the **only** effect of a call. Global variables, pointers and exceptions would each add another way for a call to change the caller's state, and chapter 12 comes back to them. Without them, crossing a call takes three steps: build the callee's state from the arguments, run the body, and assign the result in the caller.
 
 Concretely, each call gets a fresh **frame**: its own copy of the function's variables. Step through *A function: absolute value* in **▶ Run once** to see it. The `fun` line shows the frame at the start of the call, and the `return` line shows it just before the function returns. Then try **∪ All inputs**: at a point inside a function, the collecting semantics is the set of states seen there **over all calls**.
 
@@ -314,7 +314,7 @@ With one copy per call site, `twice` has two copies (for lines 10 and 11), but `
 | one per string of the last $k$ call sites | grows with $k$ | grows with $k$ | finite |
 | one (summaries) | merges every caller | one copy per function | finite |
 
-It's the same precision/cost dial as the choice of domain, or the number of cases kept by a disjunctive domain (chapter 10). Analyzers for object-oriented and functional languages, where a call's target depends on the receiver or on a closure, spend much of their effort choosing contexts.
+It's the same precision/cost dial as the choice of domain, or the number of cases kept by a disjunctive domain (chapter 12). Analyzers for object-oriented and functional languages, where a call's target depends on the receiver or on a closure, spend much of their effort choosing contexts.
 
 The playground's analyzer has the same three settings, **Inline every call**, **One summary per call site** and **One summary per function**. On signs and extended signs, the project's tests check that its results are the least solution of the stepper's equations, for each setting.
 
@@ -337,7 +337,7 @@ interface CallBridge<S, R> {
 }
 ```
 
-For states with one value per variable, the bridge is a few lines: an argument and a result are each one abstract value. Every value domain of the course works with functions as a result, with no change. The relational and disjunctive states of chapters 9 and 10 would each need their own bridge, which this project doesn't provide: the playground refuses to analyze functions with them.
+For states with one value per variable, the bridge is a few lines: an argument and a result are each one abstract value. Every value domain of the course works with functions as a result, with no change. The relational and disjunctive states of chapters 9 and 12 would each need their own bridge, which this project doesn't provide: the playground refuses to analyze functions with them.
 
 ## Exercises
 

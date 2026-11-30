@@ -16,7 +16,9 @@ export const CHAPTERS: Chapter[] = [
   { n: 7, slug: '07-engine', title: 'Building a real analyzer', blurb: 'Control-flow graphs, worklists, and an engine parameterized by its domain.', ready: true },
   { n: 8, slug: '08-procedures', title: 'Procedures', blurb: 'Functions in Tiny, as more equations: one copy of a function per call (inlining), one for all calls (summaries), or one per context. Recursion is one more cycle.', ready: true },
   { n: 9, slug: '09-relational', title: 'Relational domains', blurb: 'Why intervals cannot prove x ≤ y: zones, octagons and polyhedra.', ready: true },
-  { n: 10, slug: '10-beyond', title: 'Beyond numbers', blurb: 'Nullness, taint, pointers, and a tour of industrial analyzers.', ready: true },
+  { n: 10, slug: '10-types', title: 'Types as abstract interpretations', blurb: 'A small functional language, types as abstract values, and type inference as equations solved by unification. Well-typed programs can’t go wrong: that’s soundness.', ready: true },
+  { n: 11, slug: '11-polymorphism', title: 'Polymorphism', blurb: 'One copy of a definition per use, or one type scheme for all: let-polymorphism is a summary that loses nothing. Polymorphic recursion is a fixpoint, with widening.', ready: true },
+  { n: 12, slug: '12-beyond', title: 'Beyond numbers', blurb: 'Nullness, taint, pointers, and a tour of industrial analyzers.', ready: true },
 ];
 
 /** The project's source code: the analyzer, the site and the tests. */

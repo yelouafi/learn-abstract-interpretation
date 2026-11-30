@@ -18,7 +18,7 @@ export const DOMAINS: DomainEntry[] = [
   { id: 'taint', label: 'Intervals + taint', domain: IntervalsTaint() },
 ];
 
-/** Intervals and taint side by side (chapter 10): "where the value can be" and "whether the user controls it". */
+/** Intervals and taint side by side (chapter 12): "where the value can be" and "whether the user controls it". */
 function IntervalsTaint() {
   return productDomain(IntervalDomain, TaintDomain, {
     name: 'Intervals + taint',

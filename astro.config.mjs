@@ -13,10 +13,12 @@ export default defineConfig({
   base,
   trailingSlash: 'ignore',
   integrations: [mdx()],
-  // Chapter 8 (procedures) was inserted later: keep the old addresses of the chapters after it working.
+  // Chapters 8 (procedures), 10 and 11 (types) were inserted later: keep the old
+  // addresses of the chapters after them working.
   redirects: {
     '/chapters/08-relational': `${base}/chapters/09-relational/`,
-    '/chapters/09-beyond': `${base}/chapters/10-beyond/`,
+    '/chapters/09-beyond': `${base}/chapters/12-beyond/`,
+    '/chapters/10-beyond': `${base}/chapters/12-beyond/`,
   },
   markdown: {
     shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' } },
